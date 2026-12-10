@@ -17,6 +17,7 @@ const HeaderUserMenu = lazy(loadUserMenu);
 
 const NAV_LINKS = [
   { to: "/events", label: "Events" },
+  { to: "/demo", label: "Try SeatSync" },
 ];
 
 export default function Header() {

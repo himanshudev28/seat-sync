@@ -8,6 +8,7 @@ import {
   LogOut,
   LayoutDashboard,
   BookOpen,
+  Armchair,
   type LucideIcon,
 } from "lucide-react";
 
@@ -44,6 +45,7 @@ export default function MobileMenu({
 }: MobileMenuProps) {
   const items: { to: string; label: string; icon: LucideIcon }[] = [
     { to: "/events", label: "Events", icon: LayoutDashboard },
+    { to: "/demo", label: "Try SeatSync", icon: Armchair },
     ...(user ? [{ to: "/tickets", label: "My Tickets", icon: Tickets }] : []),
     ...(user ? [{ to: "/profile", label: "Profile", icon: UserIcon }] : []),
     ...(isAdmin ? [{ to: "/admin", label: "Admin Dashboard", icon: LayoutDashboard }] : []),

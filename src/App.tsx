@@ -20,6 +20,7 @@ const lazyImports = {
   NotFound: () => import("./pages/NotFound"),
   Events: () => import("./pages/Events"),
   EventDetail: () => import("./pages/EventDetail"),
+  Demo: () => import("./pages/Demo"),
   Profile: () => import("./pages/Profile"),
   Admin: () => import("./pages/Admin"),
   MyTickets: () => import("./pages/MyTickets"),
@@ -35,6 +36,7 @@ const AuthCallback    = lazy(lazyImports.AuthCallback);
 const NotFound        = lazy(lazyImports.NotFound);
 const Events          = lazy(lazyImports.Events);
 const EventDetail     = lazy(lazyImports.EventDetail);
+const Demo            = lazy(lazyImports.Demo);
 const Profile         = lazy(lazyImports.Profile);
 const Admin           = lazy(lazyImports.Admin);
 const MyTickets       = lazy(lazyImports.MyTickets);
@@ -111,6 +113,7 @@ const AppWithLayout = () => {
           <Route path="/" element={<Index />} />
           <Route path="/events" element={<Events />} />
           <Route path="/events/:id" element={<EventDetail />} />
+          <Route path="/demo" element={<Demo />} />
           <Route path="/auth" element={<Auth />} />
           <Route path="/auth/callback" element={<AuthCallback />} />
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />

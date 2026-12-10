@@ -6,6 +6,8 @@ A modern SaaS platform for event ticketing, seat reservations, and event managem
 
 https://seat-sync-five.vercel.app/
 
+**Try SeatSync:** the `/demo` route is a public, date-free walkthrough. It reuses the real seat grid with sample seats, updates the total as you select, and lets you simulate and reset a booking. It never calls the live inventory or booking APIs and needs no account. In local development, open `http://localhost:8080/demo` after running `npm run dev`.
+
 ---
 
 ## 📸 Screenshots

@@ -9,6 +9,7 @@ export const HOME_TITLE = "SeatSync — Book Events You'll Love";
 const ROUTE_TITLES: [pattern: string, title: string][] = [
   ["/events/:id", "Event"],
   ["/events", "Events"],
+  ["/demo", "Try SeatSync"],
   ["/auth/callback", "Signing in"],
   ["/auth", "Sign in"],
   ["/profile", "Profile"],
