@@ -7,15 +7,6 @@ import {
   Heart,
   Zap,
   ArrowRight,
-  Ticket,
-  Music,
-  Trophy,
-  Drama,
-  Presentation,
-  PartyPopper,
-  Smile,
-  Palette,
-  type LucideIcon,
 } from "lucide-react";
 import { Event } from "@/types";
 import { formatPrice } from "@/lib/utils";
@@ -69,24 +60,6 @@ interface EventCardProps {
   onToggleBookmark?: (id: string) => void;
 }
 
-/** Category -> icon. Matching is by substring so "Concerts" and "Concert" both land. */
-const CATEGORY_ICONS: [string, LucideIcon][] = [
-  ["concert", Music],
-  ["music", Music],
-  ["sport", Trophy],
-  ["theat", Drama],
-  ["conference", Presentation],
-  ["festival", PartyPopper],
-  ["comedy", Smile],
-  ["exhib", Palette],
-  ["art", Palette],
-];
-
-const categoryIcon = (category: string): LucideIcon => {
-  const c = category.toLowerCase();
-  return CATEGORY_ICONS.find(([key]) => c.includes(key))?.[1] ?? Ticket;
-};
-
 /** Token-only tints; a category always maps to the same one. */
 const TINTS = [
   "from-primary/35 via-primary/15 to-primary/5",
@@ -102,37 +75,17 @@ const tintFor = (category: string) => {
   return TINTS[h % TINTS.length];
 };
 
-/**
- * Shown when an event has no image (or it fails to load). Exported so the
- * event detail page uses the very same fallback.
- */
-export function EventImageFallback({
-  category,
-  large = false,
-}: {
-  category: string;
-  large?: boolean;
-}) {
-  const Icon = categoryIcon(category);
+/** Uses the event's own text as artwork while a photo loads or when none is available. */
+export function EventPoster({ title, category, featured }: { title: string; category: string; featured?: boolean }) {
   return (
     <div
-      className={`absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br ${tintFor(
-        category,
-      )} bg-surface-secondary`}
       aria-hidden="true"
+      className={`absolute inset-0 flex flex-col justify-end overflow-hidden bg-surface-secondary bg-gradient-to-br ${tintFor(category)} ${featured ? "p-7 pb-10" : "p-5 pr-14"}`}
     >
-      <div
-        className={`flex items-center justify-center rounded-2xl bg-background/60 backdrop-blur-sm border border-border text-foreground ${
-          large ? "h-20 w-20" : "h-14 w-14"
-        }`}
-      >
-        <Icon className={large ? "h-10 w-10" : "h-7 w-7"} />
-      </div>
-      {category && (
-        <span className="text-label uppercase text-foreground/80">
-          {category}
-        </span>
-      )}
+      {category && <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-foreground/80">{category}</p>}
+      <p className={`line-clamp-3 break-words font-display font-extrabold uppercase leading-[0.95] text-foreground ${featured ? "text-[clamp(2.5rem,6vw,4.75rem)]" : "text-3xl"}`}>
+        {title}
+      </p>
     </div>
   );
 }
@@ -154,7 +107,7 @@ export const EventCard = memo(function EventCard({
     totalSeats,
     category,
   } = event;
-  const [imageBroken, setImageBroken] = useState(false);
+  const [brokenImage, setBrokenImage] = useState<string>();
 
   const when = new Date(date);
   const dateLabel = formatShortDate(when);
@@ -176,7 +129,7 @@ export const EventCard = memo(function EventCard({
 
   return (
     <div
-      className="h-full animate-in fade-in slide-in-from-bottom-4 duration-700 fill-mode-both motion-reduce:animate-none"
+      className="h-full motion-safe:animate-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:fill-mode-both"
       style={{ animationDelay: `${(index % 4) * 100}ms` }}
     >
       <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0">
@@ -184,7 +137,8 @@ export const EventCard = memo(function EventCard({
         <div className="relative flex-shrink-0">
           <Link to={`/events/${id}`} className="block" tabIndex={-1} aria-hidden="true">
             <div className="relative aspect-[16/10] w-full overflow-hidden">
-              {imageUrl && !imageBroken ? (
+              <EventPoster title={title} category={category} />
+              {imageUrl && imageUrl !== brokenImage && (
                 <img
                   src={sizedImage(imageUrl, 640)}
                   srcSet={imageSrcSet(imageUrl, [...WIDTHS.card])}
@@ -195,10 +149,8 @@ export const EventCard = memo(function EventCard({
                   loading="lazy"
                   decoding="async"
                   className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none"
-                  onError={() => setImageBroken(true)}
+                  onError={() => setBrokenImage(imageUrl)}
                 />
-              ) : (
-                <EventImageFallback category={category} />
               )}
 
               <div className="absolute inset-0 bg-gradient-to-t from-background/50 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />

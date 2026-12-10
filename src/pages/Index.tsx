@@ -8,12 +8,12 @@ import { CategoryTape } from "@/components/landing/CategoryTape";
 // They load in parallel right after; content arriving below the viewport causes no layout shift.
 const FeaturesSection = lazy(() => import("@/components/FeaturesSection").then((m) => ({ default: m.FeaturesSection })));
 const TestimonialsSection = lazy(() => import("@/components/TestimonialsSection").then((m) => ({ default: m.TestimonialsSection })));
-const NewsletterSection = lazy(() => import("@/components/NewsletterSection").then((m) => ({ default: m.NewsletterSection })));
+const DemoCallout = lazy(() => import("@/components/DemoCallout").then((m) => ({ default: m.DemoCallout })));
 const Footer = lazy(() => import("@/components/Footer").then((m) => ({ default: m.Footer })));
 
 /**
  * The home page reads as one night out: the venue (hero), what's on sale,
- * how booking works, what people say, and a ticket to keep in touch.
+ * how booking works, what people say, and an invitation to try the seat map.
  */
 const Index = () => {
   return (
@@ -25,7 +25,7 @@ const Index = () => {
       <Suspense fallback={<div className="min-h-screen" aria-hidden="true" />}>
         <FeaturesSection />
         <TestimonialsSection />
-        <NewsletterSection />
+        <DemoCallout />
         <Footer />
       </Suspense>
     </>

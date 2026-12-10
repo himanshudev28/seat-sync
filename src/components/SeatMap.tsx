@@ -62,12 +62,13 @@ type SeatMapProps<Seat extends SeatMapSeat> = {
   countdown?: string | null;
   className?: string;
   readOnly?: boolean;
+  compact?: boolean;
   onActivate: (seat: Seat, state: "available" | "selected") => void;
 };
 
 /** Shared presentation only: this component never loads, holds, or books seats. */
 export default function SeatMap<Seat extends SeatMapSeat>({
-  seats, selectedSeatIds, bookedSeatIds = EMPTY_IDS, maxSelectable, countdown, className, readOnly, onActivate,
+  seats, selectedSeatIds, bookedSeatIds = EMPTY_IDS, maxSelectable, countdown, className, readOnly, compact, onActivate,
 }: SeatMapProps<Seat>) {
   const seatsByRow = useMemo(() => {
     const map = new Map<string, Seat[]>();
@@ -181,9 +182,14 @@ export default function SeatMap<Seat extends SeatMapSeat>({
         title={`${seat.row}${seat.number} · ${priceText(seat.price)} · ${SEAT_STATES[state].label}${extras ? ` · ${extras}` : ""}`}
         onClick={() => onSeatActivate(seat)}
         onKeyDown={(e) => onSeatKeyDown(e, seat)}
-        className={`relative flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[6px] border text-[9px] font-medium transition-all duration-200 motion-reduce:transition-none sm:h-8 sm:w-8 sm:text-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card ${SEAT_STATES[state].className} ${state === "selected" ? "scale-110 motion-reduce:scale-100" : ""}`}
+        className={cn("relative flex flex-shrink-0 items-center justify-center rounded-[6px] border font-medium motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+          compact ? "size-8 text-xs min-[360px]:size-9 sm:size-11" : "size-7 text-[9px] sm:size-8 sm:text-[10px]",
+          compact ? "transition duration-150 ease-out" : "transition-all duration-200",
+          SEAT_STATES[state].className,
+          state === "selected" && "scale-110 motion-reduce:scale-100",
+        )}
       >
-        <span aria-hidden="true" className="scale-[0.85] transform tracking-tighter">
+        <span aria-hidden="true" className={cn(!compact && "scale-[0.85] transform tracking-tighter")}>
           {state === "yours" ? "✓" : wheelchair && state === "available" ? "♿" : `${seat.row}${seat.number}`}
         </span>
         {vip && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-seat-premium ring-1 ring-card" />}
@@ -191,8 +197,8 @@ export default function SeatMap<Seat extends SeatMapSeat>({
     );
   };
 
-  const rowLabel = (row: string) => (
-    <span aria-hidden="true" className="w-4 flex-shrink-0 text-center font-mono text-[10px] font-semibold text-muted-foreground">
+  const rowLabel = (row: string, trailing = false) => (
+    <span aria-hidden="true" className={cn("w-4 flex-shrink-0 text-center font-mono text-[10px] font-semibold text-muted-foreground", compact && trailing && "hidden min-[360px]:inline")}>
       {row}
     </span>
   );
@@ -200,16 +206,16 @@ export default function SeatMap<Seat extends SeatMapSeat>({
     const sorted = seatsByRow.get(row) || [];
     const halves = isSplit && sorted.length > 4 ? [sorted.slice(0, Math.ceil(sorted.length / 2)), sorted.slice(Math.ceil(sorted.length / 2))] : [sorted];
     return (
-      <div key={row} role="group" aria-label={`Row ${row}`} className="mb-3 flex items-center justify-center gap-2 sm:gap-3">
+      <div key={row} role="group" aria-label={`Row ${row}`} className={cn("mb-3 flex items-center justify-center", compact ? "gap-1 sm:gap-3" : "gap-2 sm:gap-3")}>
         {rowLabel(row)}
-        <div className={`flex items-center ${halves.length > 1 ? "gap-6 md:gap-12" : ""}`}>
+        <div className={cn("flex items-center", halves.length > 1 && (compact ? "gap-3 sm:gap-8" : "gap-6 md:gap-12"))}>
           {halves.map((half, i) => (
-            <div key={i} className="flex gap-1.5 sm:gap-2">
+            <div key={i} className={cn("flex sm:gap-2", compact ? "gap-1" : "gap-1.5")}>
               {half.map(renderSeat)}
             </div>
           ))}
         </div>
-        {rowLabel(row)}
+        {rowLabel(row, true)}
       </div>
     );
   };
@@ -222,6 +228,31 @@ export default function SeatMap<Seat extends SeatMapSeat>({
   const selectedSeats = selectedSeatIds.map((id) => seats.find((s) => s.id === id)).filter((s): s is Seat => !!s);
   const selectedTotal = selectedSeats.reduce((t, s) => t + s.price, 0);
 
+  const seatLegend = (
+    <ul aria-label="Seat legend" className={cn("relative z-10 flex flex-wrap justify-center", compact ? "mb-5 gap-x-3 gap-y-2" : "mt-6 gap-x-6 gap-y-3 border-t border-border pt-6")}>
+      {legend.map((key) => (
+        <li key={key} className="flex items-center gap-2">
+          <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-[4px] border text-[9px] ${SEAT_STATES[key].className.replace(/hover:\S+/g, "")}`}>
+            {key === "yours" ? "✓" : ""}
+          </span>
+          <span className="text-xs text-muted-foreground">{SEAT_STATES[key].label}</span>
+        </li>
+      ))}
+      {hasVip && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-seat-premium" />
+          <span className="text-xs text-muted-foreground">VIP</span>
+        </li>
+      )}
+      {hasWheelchair && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-xs">♿</span>
+          <span className="text-xs text-muted-foreground">Wheelchair space</span>
+        </li>
+      )}
+    </ul>
+  );
+
   return (
     <div className={cn("mb-12 w-full max-w-5xl mx-auto rounded-3xl p-4 sm:p-6 md:p-10 bg-card border border-border shadow-2xl relative overflow-hidden", className)}>
       {/* Decorative background glows */}
@@ -229,8 +260,8 @@ export default function SeatMap<Seat extends SeatMapSeat>({
       <div aria-hidden="true" className="absolute bottom-0 right-1/4 w-96 h-96 bg-primary/5 rounded-full filter blur-[100px] pointer-events-none" />
 
       {/* Screen side */}
-      <div className="flex flex-col items-center mb-12 relative z-10">
-        <h2 className="font-display text-xl md:text-2xl font-bold text-foreground mb-8">Select your seat</h2>
+      <div className={cn("relative z-10 flex flex-col items-center", compact ? "mb-4" : "mb-12")}>
+        <h2 className={cn("font-display text-xl font-bold text-foreground md:text-2xl", compact ? "mb-4" : "mb-8")}>Select your seat</h2>
         <div className="w-full max-w-[600px] px-4 relative flex flex-col items-center">
           <svg width="100%" height="20" viewBox="0 0 600 20" preserveAspectRatio="none" aria-hidden="true" className="w-full drop-shadow-sm dark:drop-shadow-[0_0_8px_hsl(var(--primary)/0.6)]">
             <path d="M0,20 Q300,0 600,20" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" className="text-primary/60 dark:text-primary/80" />
@@ -239,17 +270,19 @@ export default function SeatMap<Seat extends SeatMapSeat>({
         </div>
       </div>
 
+      {compact && seatLegend}
+
       {/* Seating area */}
       {overflowing && (
         <p className="relative z-10 mb-3 text-center text-xs text-muted-foreground">Scroll sideways to see every seat</p>
       )}
-      <div ref={scrollerRef} className="w-full overflow-x-auto pb-6 relative z-10">
-        <div ref={gridRef} role="group" aria-label="Seats. Use the arrow keys to move between seats." className="flex flex-col items-center w-max mx-auto px-2 sm:px-6">
+      <div ref={scrollerRef} className={cn("relative z-10 w-full overflow-x-auto", !compact && "pb-6")}>
+        <div ref={gridRef} role="group" aria-label="Seats. Use the arrow keys to move between seats." className={cn("mx-auto flex w-max flex-col items-center sm:px-6", compact ? "px-1" : "px-2")}>
           {sections.map((sec, i) => {
             const price = sectionPrice(sec.rows);
             return (
-              <div key={sec.name} className={`${i === sections.length - 1 ? "mb-2" : "mb-10"} w-full flex flex-col items-center`}>
-                <div className="mb-5 flex items-center justify-center w-full max-w-sm">
+              <div key={sec.name} className={cn("flex w-full flex-col items-center", i === sections.length - 1 ? "mb-2" : compact ? "mb-4" : "mb-10")}>
+                <div className={cn("flex w-full max-w-sm items-center justify-center", compact ? "mb-3" : "mb-5")}>
                   <div className="flex-1 border-b border-border" />
                   <span className="mx-4 text-[10px] font-bold text-muted-foreground uppercase tracking-[0.25em]">
                     {sec.name}
@@ -264,32 +297,10 @@ export default function SeatMap<Seat extends SeatMapSeat>({
         </div>
       </div>
 
-      {/* Legend */}
-      <ul aria-label="Seat legend" className="flex flex-wrap gap-x-6 gap-y-3 justify-center mt-6 pt-6 border-t border-border relative z-10">
-        {legend.map((key) => (
-          <li key={key} className="flex items-center gap-2">
-            <span aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded-[4px] border text-[9px] ${SEAT_STATES[key].className.replace(/hover:\S+/g, "")}`}>
-              {key === "yours" ? "✓" : ""}
-            </span>
-            <span className="text-xs text-muted-foreground">{SEAT_STATES[key].label}</span>
-          </li>
-        ))}
-        {hasVip && (
-          <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-seat-premium" />
-            <span className="text-xs text-muted-foreground">VIP</span>
-          </li>
-        )}
-        {hasWheelchair && (
-          <li className="flex items-center gap-2">
-            <span aria-hidden="true" className="text-xs">♿</span>
-            <span className="text-xs text-muted-foreground">Wheelchair space</span>
-          </li>
-        )}
-      </ul>
+      {!compact && seatLegend}
 
       {/* Selection summary */}
-      <div className="relative z-10 mt-6 text-center text-sm">
+      {!compact && <div className="relative z-10 mt-6 text-center text-sm">
         <p role="status" aria-live="polite" className={selectedSeats.length ? "mx-auto max-w-md rounded-2xl border border-border bg-card p-4 shadow-lg" : "sr-only"}>
           {selectedSeats.length > 0 ? (
             <>
@@ -317,7 +328,7 @@ export default function SeatMap<Seat extends SeatMapSeat>({
             </span>
           </p>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -13,6 +13,7 @@ async function load() {
     Booking: (await import('../../models/Booking.js')).default,
     BookingSeat: (await import('../../models/BookingSeat.js')).default,
     auth: await import('../_utils/auth.js'),
+    events: (await import('../events.js')).default,
     bookingsAdmin: (await import('../bookings/admin.js')).default,
     eventControl: (await import('../admin/event-control.js')).default,
     generate: (await import('../seats/generate.js')).default,
@@ -78,6 +79,23 @@ beforeAll(async () => {
 afterAll(async () => { await stop(); });
 beforeEach(async () => {
   await Promise.all([m.Event.deleteMany({}), m.Seat.deleteMany({}), m.Booking.deleteMany({}), m.BookingSeat.deleteMany({})]);
+});
+
+describe('public event category counts', () => {
+  it('counts the same published events as the upcoming category list', async () => {
+    await makeEvent({ category: 'Movie' }, 0);
+    await makeEvent({ category: 'Movie', date: new Date(Date.now() - 60 * 60_000) }, 0);
+    await makeEvent({ category: 'Concert', date: new Date(Date.now() - 24 * 60 * 60_000) }, 0);
+    await makeEvent({ category: 'Theater', is_published: false }, 0);
+
+    const facets = await call(m.events, { query: { facets: 'true' } });
+    const movies = await call(m.events, { query: { published: 'true', category: 'Movie' } });
+
+    expect(facets.statusCode).toBe(200);
+    expect(movies.statusCode).toBe(200);
+    expect(movies.body).toHaveLength(2);
+    expect(facets.body).toEqual([{ category: 'Movie', count: movies.body.length }]);
+  });
 });
 
 describe('admin bookings list', () => {

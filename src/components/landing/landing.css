@@ -69,16 +69,6 @@
   }
 }
 
-/* Each headline line is clipped so its text can rise into place. */
-.lp-line {
-  display: block;
-  overflow: hidden;
-  padding-block: 0.03em;
-}
-.lp-line > span {
-  display: block;
-}
-
 /* Dotted "blueprint" field behind the venue, fading out at the edges. */
 .lp-dots {
   background-image: radial-gradient(hsl(var(--lp-dot) / 0.13) 1px, transparent 1.4px);
@@ -437,9 +427,7 @@
 
 /* The static first-paint copy in index.html shows the hero in its final state, and once it has
    been seen React's copy must not replay the entrance (main.tsx sets data-booted). */
-#boot-shell .lp-line > span,
 #boot-shell .lp-in,
-[data-booted] .lp-line > span,
 [data-booted] .lp-in {
   animation: none !important;
 }
@@ -448,11 +436,6 @@
    MOTION — only for people who haven't asked for less of it.
 ══════════════════════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: no-preference) {
-  /* Headline lines rise out of their clip, one after another. */
-  .lp-line > span {
-    animation: lp-rise 1.05s cubic-bezier(0.16, 1, 0.3, 1) both;
-    animation-delay: calc(120ms + var(--i, 0) * 95ms);
-  }
   .lp-in {
     animation: lp-fade-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
     animation-delay: var(--d, 0ms);
@@ -531,10 +514,6 @@
   }
 }
 
-@keyframes lp-rise {
-  from { transform: translateY(108%); }
-  to { transform: none; }
-}
 @keyframes lp-fade {
   from { opacity: 0; }
   to { opacity: 1; }

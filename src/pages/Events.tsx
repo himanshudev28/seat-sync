@@ -1,14 +1,15 @@
 import { useState, useEffect, memo, useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Search, X, CalendarX, AlertTriangle } from "lucide-react";
+import { Search, X, CalendarX, AlertTriangle, ChevronDown } from "lucide-react";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { EventCard } from "@/components/EventCard";
 import type { Event as CardEvent } from "@/types";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import { useCategories } from "@/components/landing/categories";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type Event = {
@@ -26,14 +27,6 @@ type Event = {
 };
 
 const PAGE_SIZE = 12;
-
-// Must return the SAME shape as the home page's category query — both use the
-// ["events","categories"] key, and React Query serves one cache to both.
-async function fetchCategories(): Promise<{ category: string; count: number }[]> {
-  const res = await fetch("/api/events?facets=true");
-  if (!res.ok) throw new Error(`Failed: ${res.status}`);
-  return res.json();
-}
 
 async function fetchEventsList(filter: string): Promise<Event[]> {
   const url = new URL("/api/events", window.location.origin);
@@ -117,19 +110,12 @@ export default function Events() {
     queryKey: ["events", "list", filter],
     queryFn: () => fetchEventsList(filter),
     staleTime: 60_000,
-    // Keep previous data visible while refetching after a filter change —
-    // avoids the page flashing back to the skeleton on every pill click.
-    placeholderData: (prev) => prev,
   });
 
   // Categories come from a facet query, not from `events` — deriving them from
   // the filtered result set collapsed the pill bar to the single active
   // category, so there was no way back to a sibling category.
-  const { data: facets = [] } = useQuery({
-    queryKey: ["events", "categories"],
-    queryFn: fetchCategories,
-    staleTime: 5 * 60_000,
-  });
+  const { data: facets = [] } = useCategories();
   const categories = useMemo(() => facets.map((f) => f.category), [facets]);
 
   // A ?category= that matches nothing (a stale link, a renamed category) would
@@ -199,11 +185,11 @@ export default function Events() {
   const hasActiveFilters = searchRaw || filter !== "all" || dateFilter !== "all" || freeOnly;
 
   return (
-    <div className="page-wrapper">
+    <div>
       <div className="container mx-auto py-10 px-4 max-w-7xl">
 
         {/* ── Page Header ─────────────────────────────────────── */}
-        <div className="mb-8 animate-fadeIn">
+        <div className="mb-8">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-foreground">
@@ -229,6 +215,7 @@ export default function Events() {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <input
               className="search-input pl-10 pr-10 h-11"
+              aria-label="Search events"
               placeholder="Search by title, location, or description…"
               value={searchRaw}
               onChange={(e) => setSearchRaw(e.target.value)}
@@ -245,16 +232,19 @@ export default function Events() {
             )}
           </div>
 
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="h-11 text-sm border border-input rounded-xl px-3 py-2 bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring/20 focus:border-ring transition-all"
-            aria-label="Sort events"
-          >
-            <option value="date">Date (soonest)</option>
-            <option value="price-asc">Price (low→high)</option>
-            <option value="price-desc">Price (high→low)</option>
-          </select>
+          <div className="relative">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="h-11 w-full appearance-none rounded-lg border border-input bg-background pl-3 pr-10 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring forced-colors:appearance-auto"
+              aria-label="Sort events"
+            >
+              <option value="date">Date (soonest)</option>
+              <option value="price-asc">Price (low to high)</option>
+              <option value="price-desc">Price (high to low)</option>
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-muted-foreground forced-colors:hidden" />
+          </div>
         </div>
 
         {/* ── Filter chips (one scrollable row on mobile) ──────── */}
@@ -349,10 +339,14 @@ export default function Events() {
             }
             action={
               filter !== "all" ? (
-                <Button variant="outline" size="pill" onClick={() => setFilter("all")}>
-                  Clear filters
+                <Button variant="outline" size="pill" onClick={clearAll}>
+                  View all upcoming events
                 </Button>
-              ) : undefined
+              ) : (
+                <Button asChild size="pill">
+                  <Link to="/demo">Try the seat map</Link>
+                </Button>
+              )
             }
           />
         ) : filtered.length === 0 ? (

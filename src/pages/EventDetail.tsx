@@ -14,8 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import SeatSelection from "@/components/SeatSelection";
 
 import { formatPrice } from "@/lib/utils";
+import { imageUrl } from "@/lib/img";
 import { ZoomIn, ZoomOut, RotateCcw, ArrowLeft, Calendar, MapPin, SearchX } from "lucide-react";
-import { EventImageFallback } from "@/components/EventCard";
 
 type Event = {
   id: string;
@@ -65,7 +65,7 @@ export default function EventDetail() {
   const [seatRefreshKey, setSeatRefreshKey] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [minSeatPrice, setMinSeatPrice] = useState<number | null>(null);
-  const [imageBroken, setImageBroken] = useState(false);
+  const [brokenImage, setBrokenImage] = useState<string>();
   // Prevent double-click: ignore repeated calls within 500 ms
   const lastBookingAttempt = useRef(0);
 
@@ -245,9 +245,9 @@ export default function EventDetail() {
   if (loading) {
     return (
       <div className="pb-24 lg:pb-8" role="status" aria-label="Loading event">
-        <Skeleton className="h-64 w-full rounded-none bg-surface-elevated md:h-96" />
-        <div className="container mx-auto -mt-10 max-w-7xl px-4">
-          <div className="rounded-t-3xl bg-card p-6 shadow-xl md:rounded-2xl md:p-8">
+        <div className="container mx-auto max-w-7xl px-4 pt-4 sm:pt-6">
+          <Skeleton className="mb-4 h-11 w-28 rounded-full" />
+          <div className="rounded-2xl border border-border bg-card p-5 sm:p-8">
             <Skeleton className="mb-4 h-6 w-20 bg-surface-elevated" />
             <Skeleton className="mb-4 h-9 w-3/4 bg-surface-elevated" />
             <div className="flex flex-wrap gap-4">
@@ -279,6 +279,7 @@ export default function EventDetail() {
 
   // "Tickets from" = the cheapest seat on the map (prices vary by section); the event price until seats load.
   const priceLabel = event.is_free ? "Free" : formatPrice(minSeatPrice ?? event.price);
+  const artwork = event.image_url !== brokenImage ? event.image_url : null;
   // Scroll to the seats, then put keyboard focus on the seat map's tab stop so the next key press picks seats.
   const scrollToSeats = () => {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -290,44 +291,19 @@ export default function EventDetail() {
   };
 
   return (
-    <div className="pb-28 lg:pb-8 animate-fade-in-up motion-reduce:animate-none">
-      {/* Hero */}
-      <div className="relative h-64 w-full overflow-hidden bg-surface-secondary md:h-96">
-        {/* An image that 404s or is blocked by hotlink protection has to
-            land on the same placeholder as a missing one, not a broken icon. */}
-        {event.image_url && !imageBroken ? (
-          <img
-            src={event.image_url}
-            alt={event.title}
-            decoding="async"
-            // Many poster hosts refuse hotlinks (403 when a Referer is sent).
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover"
-            onError={() => setImageBroken(true)}
-          />
-        ) : (
-          <EventImageFallback category={event.category} large />
-        )}
-        <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-background/50 to-transparent" />
-        <div className="container mx-auto max-w-7xl px-4">
-          <Link
-            to="/events"
-            aria-label="Back to events"
-            className="absolute top-4 inline-flex h-11 items-center gap-2 rounded-full border border-border bg-glass px-4 text-sm font-semibold text-foreground backdrop-blur-xl transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
+    <div className="pb-28 lg:pb-8">
+      <div className="container mx-auto max-w-7xl px-4 pt-4 sm:pt-6">
+        <Button asChild variant="ghost" className="mb-4 h-11 gap-2 px-3">
+          <Link to="/events">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Events
+            Back to events
           </Link>
-        </div>
-      </div>
-
-      <div className="container mx-auto max-w-7xl px-4">
-        {/* Info card overlapping the hero */}
+        </Button>
         <section
           aria-labelledby="event-title"
-          className="relative -mt-10 rounded-t-3xl bg-card p-6 text-card-foreground shadow-xl md:rounded-2xl md:p-8"
+          className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 text-card-foreground sm:flex-row sm:items-start sm:gap-8 sm:p-8"
         >
-          <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0 flex-1">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 {event.category && <Badge>{event.category}</Badge>}
@@ -351,11 +327,24 @@ export default function EventDetail() {
                 </li>
               </ul>
             </div>
-            <div className="md:text-right">
+            <div className="lg:text-right">
               <p className="font-mono text-data-lg text-primary">{!event.is_free && <span className="font-sans text-sm font-normal text-muted-foreground">from </span>}{priceLabel}</p>
               {!event.is_free && <p className="text-sm text-muted-foreground">per ticket</p>}
+              <Button type="button" className="mt-4 hidden lg:inline-flex" onClick={scrollToSeats}>
+                Select seats
+              </Button>
             </div>
           </div>
+          {artwork && (
+            <img
+              src={imageUrl(artwork, 640)}
+              alt=""
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="aspect-video w-full rounded-xl object-cover sm:w-48 lg:w-64"
+              onError={() => setBrokenImage(artwork)}
+            />
+          )}
         </section>
 
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-3">

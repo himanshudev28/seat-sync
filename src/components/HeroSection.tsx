@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Armchair, ArrowRight, ShieldCheck, Zap } from "lucide-react";
+import { Armchair, ArrowRight, QrCode, Zap } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { imageUrl } from "@/lib/img";
-import { useAuth } from "@/providers/AuthProvider";
 import { VenueScene } from "./landing/VenueScene";
 
 type SpotlightEvent = {
@@ -38,7 +37,7 @@ const priceLabel = (e: SpotlightEvent) => (e.is_free || !e.price ? "Free" : form
 const TRUST = [
   { icon: Armchair, label: "Live seat maps" },
   { icon: Zap, label: "Instant confirmation" },
-  { icon: ShieldCheck, label: "Secure checkout" },
+  { icon: QrCode, label: "QR tickets" },
 ];
 
 type Vars = React.CSSProperties & Record<`--${string}`, string | number>;
@@ -56,7 +55,10 @@ function SpotlightCard({ event, className }: { event: SpotlightEvent; className?
       className={`group flex items-center gap-3 rounded-2xl border border-border/80 bg-card/95 p-2.5 pr-4 text-left shadow-[0_24px_60px_-24px_rgb(0_0_0/0.45)] backdrop-blur-md transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${className ?? ""}`}
     >
       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-accent">
-        {src ? (
+        <span aria-hidden="true" className="flex h-full w-full items-center justify-center font-display text-2xl font-extrabold text-primary">
+          {event.title.charAt(0)}
+        </span>
+        {src && (
           <img
             src={imageUrl(src, 160)}
             alt=""
@@ -66,12 +68,8 @@ function SpotlightCard({ event, className }: { event: SpotlightEvent; className?
             loading="eager"
             decoding="async"
             onError={() => setBroken(true)}
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
           />
-        ) : (
-          <span className="flex h-full w-full items-center justify-center font-display text-2xl font-extrabold text-primary">
-            {event.title.charAt(0)}
-          </span>
         )}
       </div>
       <div className="min-w-0 flex-1">
@@ -94,7 +92,6 @@ function SpotlightCard({ event, className }: { event: SpotlightEvent; className?
 }
 
 export function HeroSection() {
-  const { user } = useAuth();
   const { data: spotlight = [] } = useQuery({
     queryKey: ["events", "spotlight"],
     queryFn: fetchSpotlight,
@@ -145,17 +142,11 @@ export function HeroSection() {
             </div>
 
             <h1 id="hero-title" className="lp-hero-title font-display uppercase text-foreground">
-              <span className="lp-line">
-                <span style={{ "--i": 0 } as Vars}>
-                  The <span className="text-primary">best seat</span>
-                </span>
+              <span className="block">
+                The <span className="text-primary">best seat</span>
               </span>
-              <span className="lp-line">
-                <span style={{ "--i": 1 } as Vars}>in the house</span>
-              </span>
-              <span className="lp-line">
-                <span style={{ "--i": 2 } as Vars}>is yours.</span>
-              </span>
+              <span className="block">in the house</span>{" "}
+              <span className="block">is yours.</span>
             </h1>
 
             <p
@@ -177,10 +168,10 @@ export function HeroSection() {
                 </span>
               </Link>
               <Link
-                to={user ? "/tickets" : "/auth"}
+                to="/demo"
                 className="inline-flex h-14 items-center justify-center rounded-full border border-border bg-card/70 px-7 text-base font-semibold text-foreground backdrop-blur-sm transition-colors duration-200 hover:border-foreground/30 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
-                {user ? "My tickets" : "Create free account"}
+                Try the seat map
               </Link>
             </div>
 

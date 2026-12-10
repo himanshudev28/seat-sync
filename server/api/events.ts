@@ -67,17 +67,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // ?spotlight=true, ?facets=true
     if (req.method === 'GET') {
       const { published, category, featured, spotlight, facets, fresh } = req.query;
+      // Keep recently started events discoverable for the same three-hour window in both views.
+      const upcoming = { $gte: new Date(Date.now() - 3 * 3600_000) };
 
-      // ?facets=true – the distinct categories that actually have published
-      // events, with counts. The home page builds its category bar from this
-      // instead of a hardcoded list that drifts from the data.
-      //
-      // Deliberately NOT limited to upcoming events: /events lists every
-      // published event, so a category bar filtered to upcoming would hide
-      // pills whose events are right there in the list.
+      // Public category counts match the upcoming events visitors can browse.
       if (facets === 'true') {
         const rows = await Event.aggregate([
-          { $match: { is_published: true } },
+          { $match: { is_published: true, date: upcoming } },
           { $group: { _id: '$category', count: { $sum: 1 } } },
           { $sort: { count: -1, _id: 1 } },
         ]);
@@ -102,7 +98,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         isAdmin = !!(await requireAdmin(req));
         if (published === 'true') filter.is_published = true; else delete filter.is_published;
       } else {
-        filter.date = { $gte: new Date(Date.now() - 3 * 3600_000) };
+        filter.date = upcoming;
       }
       // Case-insensitive exact match: links can carry "concert" while the
       // stored value is "Concert".

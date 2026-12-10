@@ -1,4 +1,4 @@
-import { Lock, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 
 /**
@@ -122,10 +122,10 @@ export function SeatsScreen() {
   );
 }
 
-export function CheckoutScreen() {
+export function BookingScreen() {
   return (
     <div className="flex h-full flex-col gap-4">
-      <p className="font-display text-2xl font-extrabold uppercase">Checkout</p>
+      <p className="font-display text-2xl font-extrabold uppercase">Booking summary</p>
       <div className="rounded-2xl border border-border bg-card p-4">
         <p className="text-sm font-semibold">Indie Night Live</p>
         <p className="text-xs text-muted-foreground">Fri, 12 Dec · Main Hall</p>
@@ -134,20 +134,14 @@ export function CheckoutScreen() {
           <span className="font-mono font-bold">{PRICE}</span>
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-2 text-sm">
-        <div className="rounded-xl border-2 border-primary bg-accent p-3 font-semibold">UPI</div>
-        <div className="rounded-xl border border-border bg-card p-3 text-muted-foreground">Card</div>
-      </div>
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted-foreground">Total</span>
         <span className="font-mono text-xl font-bold">{PRICE}</span>
       </div>
       <div className="mt-auto flex flex-col gap-2">
         <span className="flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground">
-          <Lock className="h-4 w-4" />
-          Pay {PRICE}
+          Book now
         </span>
-        <span className="text-center text-[11px] text-muted-foreground">Secure checkout · instant confirmation</span>
       </div>
     </div>
   );

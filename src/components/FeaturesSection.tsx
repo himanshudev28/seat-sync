@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Armchair, CircleCheck, Search, Ticket, type LucideIcon } from "lucide-react";
-import { BrowseScreen, CheckoutScreen, SeatsScreen, TicketScreen } from "./landing/StepScreens";
+import { BrowseScreen, BookingScreen, SeatsScreen, TicketScreen } from "./landing/StepScreens";
 
 type Step = {
   title: string;
@@ -18,15 +18,15 @@ const STEPS: Step[] = [
   },
   {
     title: "Pick your exact seat",
-    text: "The live seat map shows what's free right now. Tap the seat you want and it's held for you while you check out.",
+    text: "The live seat map shows what's available. Once you sign in, your selected seats are held while you finish booking.",
     Screen: SeatsScreen,
     chip: { icon: Armchair, label: "Row C · Seat 7 held for you", className: "-left-12 -bottom-5" },
   },
   {
-    title: "Check out in seconds",
-    text: "Pay safely in a few taps. No queues, no printing, and your booking is confirmed straight away.",
-    Screen: CheckoutScreen,
-    chip: { icon: CircleCheck, label: "Payment confirmed", className: "-right-8 -top-5" },
+    title: "Confirm your booking",
+    text: "Review your seats and total, then book. Your ticket is ready as soon as the booking is confirmed.",
+    Screen: BookingScreen,
+    chip: { icon: CircleCheck, label: "Booking confirmed", className: "-right-8 -top-5" },
   },
   {
     title: "Walk right in",
@@ -117,7 +117,7 @@ export function FeaturesSection() {
             to <span className="text-[hsl(var(--lp-glow))]">front row</span>
           </h2>
           <p className="lp-ink-muted mt-6 max-w-md text-pretty text-lg leading-relaxed">
-            Four steps and about a minute, from "what's on?" to walking through the door.
+            Find an event, choose your seats and get a ticket you can show at the door.
           </p>
         </div>
 

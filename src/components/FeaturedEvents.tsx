@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { EventCard } from "./EventCard";
+import { EventCard, EventPoster } from "./EventCard";
 import { Button } from "./ui/button";
 import { Skeleton } from "./ui/skeleton";
 import { Event } from "@/types";
@@ -135,37 +135,10 @@ function SeatStrip({ available, total }: { available: number; total: number }) {
   );
 }
 
-/**
- * No artwork (or it won't load): set the event as a gig poster instead of
- * showing an empty tile. Built from the event's own words, so it always fits.
- */
-function PosterFallback({ title, category, location }: { title: string; category: string; location: string }) {
-  return (
-    <div className="lp-ink absolute inset-0 flex flex-col justify-end overflow-hidden p-7 pb-16">
-      <div
-        aria-hidden="true"
-        className="absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(ellipse 90% 60% at 80% 10%, hsl(var(--lp-glow) / 0.55), transparent 60%), radial-gradient(ellipse 70% 50% at 0% 100%, rgb(var(--seat-premium) / 0.35), transparent 70%)",
-        }}
-      />
-      <div aria-hidden="true" className="lp-dots absolute inset-0 opacity-60" />
-      <p className="relative mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-[hsl(var(--lp-glow))]">
-        {category || "Live"}
-      </p>
-      <p className="relative font-display text-[clamp(3rem,7vw,4.75rem)] font-extrabold uppercase leading-[0.82] text-balance">
-        {title}
-      </p>
-      <p className="lp-ink-muted relative mt-4 text-sm">{location}</p>
-    </div>
-  );
-}
-
 function Headliner({ event }: { event: Event }) {
-  const [broken, setBroken] = useState(false);
+  const [brokenImage, setBrokenImage] = useState<string>();
   const { id, title, description, date, time, location, price, imageUrl: src, totalSeats, availableSeats, category } = event;
-  const img = src && !broken ? src : null;
+  const img = src !== brokenImage ? src : null;
   const when = new Date(date);
   const hasSeats = totalSeats > 0;
   const soldOut = hasSeats && availableSeats === 0;
@@ -181,7 +154,6 @@ function Headliner({ event }: { event: Event }) {
             referrerPolicy="no-referrer"
             data-no-dim
             className="h-full w-full object-cover blur-3xl saturate-150"
-            onError={() => setBroken(true)}
           />
         </div>
       )}
@@ -189,7 +161,8 @@ function Headliner({ event }: { event: Event }) {
       <Link to={`/events/${id}`} tabIndex={-1} aria-hidden="true" className="block lg:col-span-5">
         <Tilt max={7} className="rounded-[1.75rem]">
           <div className="relative aspect-[4/5] overflow-hidden rounded-[1.75rem] border border-border/60 bg-accent shadow-[0_50px_90px_-40px_rgb(0_0_0/0.55)]">
-            {img ? (
+            <EventPoster title={title} category={category} featured />
+            {img && (
               <img
                 src={imageUrl(img, 800)}
                 srcSet={imageSrcSet(img, [480, 640, 800, 1000])}
@@ -199,11 +172,9 @@ function Headliner({ event }: { event: Event }) {
                 referrerPolicy="no-referrer"
                 loading="lazy"
                 decoding="async"
-                onError={() => setBroken(true)}
+                onError={() => setBrokenImage(img)}
                 className="absolute inset-0 h-full w-full object-cover"
               />
-            ) : (
-              <PosterFallback title={title} category={category} location={location} />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
             <div className="absolute left-5 top-5 rounded-2xl bg-background/90 px-4 py-2.5 text-center shadow-lg backdrop-blur-md">

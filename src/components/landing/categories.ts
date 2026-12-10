@@ -18,6 +18,6 @@ export function useCategories() {
   return useQuery({
     queryKey: ["events", "categories"],
     queryFn: fetchCategories,
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
   });
 }
