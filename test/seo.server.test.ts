@@ -59,11 +59,11 @@ describe('database down', () => {
     }
   }, 10_000);
 
-  it('still lists the static routes in the sitemap, briefly cached', async () => {
+  it('still lists the static routes in the sitemap, never cached', async () => {
     delete process.env.MONGODB_URI;
     const res = await get(await handler(), { page: 'sitemap' });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['cache-control']).toBe('public, s-maxage=60');
+    expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body?.match(/<loc>/g)).toHaveLength(3);
   });
 });

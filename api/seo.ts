@@ -8,7 +8,8 @@ import dbConnect from '../server/db.js';
 import Event from '../server/models/Event.js';
 import { SITE_ORIGIN, SEO_BLOCK, escapeHtml, eventMeta, withHead, type PageMeta, type SeoEvent } from '../shared/seo.js';
 
-const DB_TIMEOUT_MS = 2500;
+// A cold function's first Atlas connection can take several seconds; giving up early hid the events from search.
+const DB_TIMEOUT_MS = 8000;
 const TEMPLATE_TIMEOUT_MS = 2000;
 const TEMPLATE_TTL_MS = 5 * 60_000;
 
@@ -154,7 +155,7 @@ async function sitemap(req: VercelRequest, res: VercelResponse) {
     }
   } catch (err) {
     console.error('[api/seo] sitemap lookup failed:', (err as Error).name);
-    cache = SHORT_CACHE;
+    cache = 'no-store'; // never keep a sitemap that is missing the events
   }
   const body =
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
