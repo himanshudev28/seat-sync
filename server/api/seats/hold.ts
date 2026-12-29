@@ -24,7 +24,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     await dbConnect();
 
-    const event = (await Event.findById(eventId).lean()) as
+    // Every database trip is a network round trip (~60 ms to Atlas), and the seat map waits on this answer,
+    // so the lookups that don't depend on each other run together. Expiring stale holds only frees holds that
+    // have already run out, so it is safe to do alongside the checks; the queries below never rely on it.
+    const now = new Date();
+    const [eventDoc, found, committed, activeHolds] = await Promise.all([
+      Event.findById(eventId).lean(),
+      Seat.find({ _id: { $in: seatIds }, event_id: eventId }).select('seat_type').lean(),
+      countCommittedSeats(userId, eventId),
+      Seat.find({ event_id: eventId, heldBy: userId, status: 'reserved', heldUntil: { $gt: now } }).select('_id').lean(),
+      expireStaleHolds(eventId, now),
+    ]);
+    const event = eventDoc as
       | { is_published?: boolean; is_bookings_open?: boolean; date?: Date; max_seats_per_user?: number; banned_users?: string[] }
       | null;
     if (!event) throw notFound('Event not found');
@@ -36,18 +47,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Every seat must belong to this event and be sellable.
-    const found = await Seat.find({ _id: { $in: seatIds }, event_id: eventId }).select('seat_type').lean();
     if (found.length !== seatIds.length) throw new HttpError(400, 'One or more seats do not belong to this event');
     if (found.some((s) => s.seat_type === 'blocked')) throw new HttpError(409, 'One or more seats are not available');
 
-    const now = new Date();
-    await expireStaleHolds(eventId, now);
-
     const maxPerUser = event.max_seats_per_user ?? 10;
-    const committed = await countCommittedSeats(userId, eventId);
-    const activeHolds = await Seat.find({
-      event_id: eventId, heldBy: userId, status: 'reserved', heldUntil: { $gt: now },
-    }).select('_id').lean();
     const alreadyHeldIds = new Set(activeHolds.map((s) => String(s._id)));
     const newlyNeeded = seatIds.filter((id) => !alreadyHeldIds.has(id));
     if (committed + activeHolds.length + newlyNeeded.length > maxPerUser) {
@@ -109,16 +112,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Re-check the cap after the write: concurrent requests from the same user can each pass the
     // pre-check. Whoever sees the total over the cap rolls back what it just took.
-    const heldNow = await Seat.countDocuments({
-      event_id: eventId, heldBy: userId, status: 'reserved', heldUntil: { $gt: now },
-    });
-    const committedNow = await countCommittedSeats(userId, eventId);
+    const [heldNow, committedNow, held] = await Promise.all([
+      Seat.countDocuments({ event_id: eventId, heldBy: userId, status: 'reserved', heldUntil: { $gt: now } }),
+      countCommittedSeats(userId, eventId),
+      Seat.find({ _id: { $in: seatIds } }).select('heldUntil').lean(),
+    ]);
     if (heldNow + committedNow > maxPerUser) {
       await rollback();
       throw new HttpError(409, `You can hold at most ${maxPerUser} seats for this event`);
     }
 
-    const held = await Seat.find({ _id: { $in: seatIds } }).select('heldUntil').lean();
     const heldUntil = held.reduce<Date | null>((min, s) => (!min || (s.heldUntil && s.heldUntil < min) ? s.heldUntil : min), null);
     return res.status(200).json({ held: true, heldUntil, seatIds });
   } catch (err) {

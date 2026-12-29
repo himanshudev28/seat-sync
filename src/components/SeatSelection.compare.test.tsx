@@ -36,6 +36,7 @@ let calls: Call[];
 let holdStatus: number;
 let holdBody: Record<string, unknown>;
 let releaseDelayMs = 0;
+let holdDelayMs = 0;
 let seatOverrides: Record<string, Partial<RawSeat> & { held_by_me?: boolean }> = {};
 
 function mockServer() {
@@ -43,6 +44,7 @@ function mockServer() {
   holdStatus = 200;
   holdBody = { success: true };
   releaseDelayMs = 0;
+  holdDelayMs = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -53,7 +55,10 @@ function mockServer() {
         new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
       if (url.startsWith("/api/seats?eventId=")) return json(200, SEATS.map((x) => ({ ...x, ...seatOverrides[x._id] })));
       if (url.startsWith("/api/bookings?userId=")) return json(200, []);
-      if (url === "/api/seats/hold") return json(holdStatus, holdBody);
+      if (url === "/api/seats/hold") {
+        if (holdDelayMs) await new Promise((res) => setTimeout(res, holdDelayMs));
+        return json(holdStatus, holdBody);
+      }
       if (url === "/api/seats/release") {
         if (releaseDelayMs) await new Promise((res) => setTimeout(res, releaseDelayMs));
         return json(200, { success: true });
@@ -281,5 +286,41 @@ describe("SeatSelection (old grid, fixed logic) vs the original, same server pay
     fireEvent.click(newSeat("C4"));
     await waitFor(() => expect(r.onSelect).toHaveBeenLastCalledWith(["C4"], 300));
     expect(calls).toContainEqual({ url: "/api/seats/hold", body: { eventId: EVENT, seatIds: ["C4"] } });
+  });
+
+  it("a clicked seat shows as selected at once, before the server confirms the hold", async () => {
+    const r = await renderNew();
+    holdDelayMs = 300;
+    fireEvent.click(newSeat("C2"));
+    // No waiting: the seat and the total update in the same frame as the click.
+    expect(newSeat("C2").getAttribute("aria-pressed")).toBe("true");
+    expect(r.onSelect).toHaveBeenLastCalledWith(["C2"], 300);
+    expect(calls.filter((c) => c.url === "/api/seats/hold")).toHaveLength(1);
+    await act(() => new Promise((res) => setTimeout(res, 350)));
+    expect(newSeat("C2").getAttribute("aria-pressed")).toBe("true");
+    expect(toastSpy).not.toHaveBeenCalled();
+    r.unmount(); // releases the hold while fetch is still mocked
+  });
+
+  it("if the server refuses the hold, the seat goes back and the total drops", async () => {
+    const r = await renderNew();
+    holdDelayMs = 100;
+    holdStatus = 500;
+    holdBody = { error: "boom" };
+    fireEvent.click(newSeat("C2"));
+    expect(newSeat("C2").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(newSeat("C2").getAttribute("aria-pressed")).toBe("false"));
+    expect(r.onSelect).toHaveBeenLastCalledWith([], 0);
+    expect(toastSpy).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not hold seat", description: "boom" }));
+  });
+
+  it("clicking a seat again while its hold is in flight deselects it once the hold lands", async () => {
+    const r = await renderNew();
+    holdDelayMs = 200;
+    fireEvent.click(newSeat("C2"));
+    fireEvent.click(newSeat("C2")); // looks selected already, so this means "deselect"
+    await waitFor(() => expect(newSeat("C2").getAttribute("aria-pressed")).toBe("false"), { timeout: 2000 });
+    expect(r.onSelect).toHaveBeenLastCalledWith([], 0);
+    await waitFor(() => expect(calls.map((c) => c.url)).toEqual(["/api/seats/hold", "/api/seats/release"]));
   });
 });

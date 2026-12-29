@@ -45,11 +45,14 @@ const SeatSelection = ({ eventId, onSeatSelect, maxSelectable, onMinPrice }: Sea
   const fetchAbortRef = useRef<AbortController | null>(null);
   const userBookedAbortRef = useRef<AbortController | null>(null);
   const prevEventIdRef = useRef(eventId);
-  // Per-seat requests in flight. A second click while a HOLD is in flight is a double click and is ignored; a
-  // click while a RELEASE is in flight is queued behind it (re-selecting a seat you just dropped). This replaces
-  // the old 100 ms global throttle, which dropped the 2nd+ seat when the map adds "best available" seats together.
-  const pendingHolds = useRef<Set<string>>(new Set());
+  // Per-seat requests in flight. A seat shows as selected the moment it's clicked, while its HOLD is still in
+  // flight, so a second click in that window means "deselect" and runs once the hold settles. A click while a
+  // RELEASE is in flight is queued behind it too (re-selecting a seat you just dropped). This replaces the old
+  // 100 ms global throttle, which dropped the 2nd+ seat when the map adds "best available" seats together.
+  const pendingHolds = useRef<Map<string, Promise<void>>>(new Map());
   const pendingReleases = useRef<Map<string, Promise<void>>>(new Map());
+  // Bumped when the map is torn down (event switch, sign-out, unmount) so late hold answers know they're stale.
+  const sessionRef = useRef(0);
   selectedSeatIdsRef.current = selectedSeatIds;
   seatsRef.current = seats;
   // keep onSeatSelectRef current every render
@@ -141,6 +144,7 @@ const SeatSelection = ({ eventId, onSeatSelect, maxSelectable, onMinPrice }: Sea
     window.addEventListener("beforeunload", handleUnload);
 
     return () => {
+      sessionRef.current += 1;
       clearInterval(pollId);
       pollAbortRef.current?.abort();
       fetchAbortRef.current?.abort();
@@ -299,11 +303,64 @@ const SeatSelection = ({ eventId, onSeatSelect, maxSelectable, onMinPrice }: Sea
   const commitSelection = (ids: string[]) => {
     selectedSeatIdsRef.current = ids;
     setSelectedSeatIds(ids);
-    onSeatSelect(ids, totalOf(ids));
+    onSeatSelectRef.current(ids, totalOf(ids));
+  };
+
+  // Ask the server to hold a seat that already shows as selected. If it says no, undo the selection.
+  const requestHold = async (seat: Seat): Promise<void> => {
+    const session = sessionRef.current;
+    const stale = () => sessionRef.current !== session;
+    const undo = () => commitSelection(selectedSeatIdsRef.current.filter((id) => id !== seat.id));
+    try {
+      const res = await fetch("/api/seats/hold", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        // The server validates the seats against this event (and rejects past or closed events).
+        body: JSON.stringify({ eventId, seatIds: [seat.id] }),
+      });
+      const data = res.ok ? null : await res.json().catch(() => ({}));
+      if (stale()) {
+        // The map was torn down meanwhile and released its selection, possibly before this hold landed.
+        if (res.ok) void releaseHolds([seat.id]);
+        return;
+      }
+
+      if (!res.ok) {
+        // Already dropped (a poll saw it booked and said so): nothing left to undo or announce.
+        if (!selectedSeatIdsRef.current.includes(seat.id)) return;
+        undo();
+        const message: string = typeof data?.error === "string" ? data.error : "";
+        if (res.status === 409 && /at most \d+ seats/i.test(message)) {
+          // Hold cap reached: the seat itself is still free, so leave it as it is.
+          toast({ title: "Seat limit reached", description: message, variant: "destructive" });
+        } else if (res.status === 409) {
+          toast({ title: "Seat just taken", description: message || "This seat was just reserved by someone else.", variant: "destructive" });
+          // Reflect the new status locally so the seat turns yellow immediately
+          setSeats((prev) => prev.map((s) => s.id === seat.id ? { ...s, status: "reserved" } : s));
+        } else {
+          toast({ title: "Could not hold seat", description: message || "Please try again.", variant: "destructive" });
+        }
+        return;
+      }
+
+      // Hold confirmed: start the countdown.
+      setHoldExpiries((prev) => new Map(prev).set(seat.id, Date.now() + HOLD_DURATION_MS));
+    } catch (err: any) {
+      if (stale() || !selectedSeatIdsRef.current.includes(seat.id)) return;
+      undo();
+      toast({ title: "Error", description: err.message || "Failed to hold seat", variant: "destructive" });
+    }
   };
 
   const handleSeatClick = async (seat: Seat): Promise<void> => {
-    if (pendingHolds.current.has(seat.id)) return;
+    const holding = pendingHolds.current.get(seat.id);
+    if (holding) {
+      await holding;
+      // The hold failed (already undone) or an earlier queued click already dropped the seat.
+      if (!selectedSeatIdsRef.current.includes(seat.id)) return;
+      const fresh = seatsRef.current.find((s) => s.id === seat.id) ?? seat;
+      return handleSeatClick(fresh);
+    }
     const releasing = pendingReleases.current.get(seat.id);
     if (releasing) {
       await releasing;
@@ -337,41 +394,12 @@ const SeatSelection = ({ eventId, onSeatSelect, maxSelectable, onMinPrice }: Sea
       return;
     }
 
-    // Attempt to hold the seat atomically before adding to selection
-    pendingHolds.current.add(seat.id);
-    try {
-      const res = await fetch("/api/seats/hold", {
-        method: "POST",
-        headers: JSON_HEADERS,
-        // The server validates the seats against this event (and rejects past or closed events).
-        body: JSON.stringify({ eventId, seatIds: [seat.id] }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        const message: string = typeof data.error === "string" ? data.error : "";
-        if (res.status === 409 && /at most \d+ seats/i.test(message)) {
-          // Hold cap reached: the seat itself is still free, so leave it as it is.
-          toast({ title: "Seat limit reached", description: message, variant: "destructive" });
-        } else if (res.status === 409) {
-          toast({ title: "Seat just taken", description: message || "This seat was just reserved by someone else.", variant: "destructive" });
-          // Reflect the new status locally so the seat turns yellow immediately
-          setSeats((prev) => prev.map((s) => s.id === seat.id ? { ...s, status: "reserved" } : s));
-        } else {
-          toast({ title: "Could not hold seat", description: data.error || "Please try again.", variant: "destructive" });
-        }
-        return;
-      }
-
-      // Hold confirmed – add to selection and start countdown
-      const expiry = Date.now() + HOLD_DURATION_MS;
-      if (!selectedSeatIdsRef.current.includes(seat.id)) commitSelection([...selectedSeatIdsRef.current, seat.id]);
-      setHoldExpiries((prev) => new Map(prev).set(seat.id, expiry));
-    } catch (err: any) {
-      toast({ title: "Error", description: err.message || "Failed to hold seat", variant: "destructive" });
-    } finally {
-      pendingHolds.current.delete(seat.id);
-    }
+    // Show it as selected now; the server's hold is confirmed in the background (~0.5 s) and undone if refused.
+    // Safe: "Book" holds every selected seat again on the server before it books.
+    commitSelection([...selectedSeatIdsRef.current, seat.id]);
+    const hold = requestHold(seat).finally(() => pendingHolds.current.delete(seat.id));
+    pendingHolds.current.set(seat.id, hold);
+    await hold;
   };
 
   const minPrice = useMemo(() => {

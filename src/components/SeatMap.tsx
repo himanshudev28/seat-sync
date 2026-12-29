@@ -182,9 +182,8 @@ export default function SeatMap<Seat extends SeatMapSeat>({
         title={`${seat.row}${seat.number} · ${priceText(seat.price)} · ${SEAT_STATES[state].label}${extras ? ` · ${extras}` : ""}`}
         onClick={() => onSeatActivate(seat)}
         onKeyDown={(e) => onSeatKeyDown(e, seat)}
-        className={cn("relative flex flex-shrink-0 items-center justify-center rounded-[6px] border font-medium motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+        className={cn("relative flex flex-shrink-0 items-center justify-center rounded-[6px] border font-medium transition duration-150 ease-out motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
           compact ? "size-8 text-xs min-[360px]:size-9 sm:size-11" : "size-7 text-[9px] sm:size-8 sm:text-[10px]",
-          compact ? "transition duration-150 ease-out" : "transition-all duration-200",
           SEAT_STATES[state].className,
           state === "selected" && "scale-110 motion-reduce:scale-100",
         )}
