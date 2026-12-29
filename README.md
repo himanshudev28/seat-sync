@@ -139,7 +139,7 @@ api/
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/DarkDevil-x/seat-sync.git
+git clone https://github.com/himanshudev28/seat-sync.git
 ```
 
 ### Navigate to Project
@@ -244,7 +244,7 @@ npm run build
 
 **Himanshu Singh**
 
-* GitHub: https://github.com/DarkDevil-x
+* GitHub: https://github.com/himanshudev28
 * Portfolio: Add Portfolio Link
 * LinkedIn: Add LinkedIn Profile
 
