@@ -22,6 +22,7 @@ type Event = {
   category: string;
   image_url: string | null;
   is_free: boolean;
+  is_sample?: boolean;
   total_seats?: number;
   sold_seats?: number;
 };
@@ -54,6 +55,7 @@ const toCardEvent = (e: Event): CardEvent => ({
       ? e.total_seats - e.sold_seats
       : 0,
   category: e.category,
+  isSample: e.is_sample,
 });
 
 // ── Filter chip ───────────────────────────────────────────────────────────────
@@ -189,7 +191,7 @@ export default function Events() {
       <div className="container mx-auto py-10 px-4 max-w-7xl">
 
         {/* ── Page Header ─────────────────────────────────────── */}
-        <div className="mb-8">
+        <div className="page-head mb-8">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
               <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-foreground">
@@ -344,7 +346,7 @@ export default function Events() {
                 </Button>
               ) : (
                 <Button asChild size="pill">
-                  <Link to="/demo">Try the seat map</Link>
+                  <Link to="/demo">Try a demo booking</Link>
                 </Button>
               )
             }

@@ -1,10 +1,37 @@
 # SeatSync — release notes
 
-> Status: release candidate, **not committed or pushed**. Commit and push only on the owner's go.
+> Status of the 2026-11 release below: released. Newer changes come first.
 > **Final check (2026-11-01 23:28) on exactly the release tree** (the excluded seat-map / a11yAudit files
 > moved aside): tsc app/server/test **0/0/0** · tests **148/148** (20 files) · lint **123 errors / 11
 > warnings** (baseline 132/14; 122 are `no-explicit-any`, the 1 other is in the kept Supabase function) ·
 > build OK · first-load JS **111.5 KB gzip** (was 424) · no secrets in the build or in committable files.
+
+## 2026-12-29 — search metadata, new icon, sample events
+
+- **Search and sharing:** own title, description, canonical and social card for home, events, demo and each
+  event; `/sitemap.xml`; robots.txt points to it; private pages are `noindex`.
+- **Real 404:** unknown URLs now return 404 instead of the app with status 200. New routes need a rewrite in
+  `vercel.json`.
+- **New icon:** cinema seat on coral (SVG, ICO, touch and app icons, web manifest) and a new social card.
+- **Sample events:** 16 fictional listings to 2028. Not added to the live database until the owner runs
+  `bash docs/live-db/4-sample-events.sh --apply`. They never get Google Event markup.
+- **Sample events stay out of the way:** none is flagged featured or spotlight, so events you flag keep the
+  home page; with none flagged it shows the next upcoming ones.
+- **Sample script:** shows the database name and counts first; `--undo` keeps booked, held or edited events.
+- **Check after deploying:** `curl -I` an event page, a made-up event id (404), `/sitemap.xml` and an unknown
+  URL (404).
+
+## 2026-12-29 — admin analytics, bookings and tickets
+
+- **Analytics:** 7/30/90 day ranges compared with the period before, revenue, bookings, seats, sell-through,
+  check-in rate and bookings by hour, with a switch to leave out sample events. Days follow India time and
+  trends count confirmed bookings only.
+- **Safer actions:** cancelling, refunding and resetting seats ask first. "Reset to Available" keeps VIP and
+  wheelchair seats as they are; "Mark as Standard" changes the type.
+- **Search:** admin bookings and users are searched on the server, not only the loaded page.
+- **Privacy:** public event data no longer contains `banned_users` or `created_by`.
+- **Pending bookings** show as waiting for confirmation, with no QR code.
+- **Phones:** admin tables become cards; My Tickets shows the full event name, venue and time.
 
 ## Design system & accessibility (macapp-48)
 

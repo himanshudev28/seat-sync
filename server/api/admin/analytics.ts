@@ -8,57 +8,82 @@ import { setCorsHeaders } from '../_utils/cors.js';
 import { requireAdmin } from '../_utils/auth.js';
 import { handleApiError } from '../_utils/http.js';
 import { objectId } from '../_utils/validate.js';
+import BookingSeat from '../../models/BookingSeat.js';
+import { tierOfRow } from '../../seatPricing.js';
+import {
+  DAY_MS, TIMEZONE, activeHoldExpr, istDate, istMidnight, percent,
+} from './_reporting.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   setCorsHeaders(res, req);
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
-  await dbConnect();
-
   try {
+    await dbConnect();
     await requireAdmin(req);
     const eventId = objectId(req.query.eventId);
 
     const eventObjId = new mongoose.Types.ObjectId(eventId);
-    const fourteenDaysAgo = new Date(Date.now() - 14 * 86400000);
+    const now = new Date();
+    // The last 14 India days, today included.
+    const trendStart = new Date(istMidnight(now).getTime() - 13 * DAY_MS);
+    const sold = { $eq: ['$status', 'confirmed'] };
+    const checkedIn = { $and: [sold, '$checked_in'] };
+    const countIf = (cond: unknown) => ({ $sum: { $cond: [cond, 1, 0] } });
 
     // All counts computed in MongoDB — nothing loaded into Node.js heap
-    const [seatStats, bookingStats, trendRaw, topUsersRaw] = await Promise.all([
+    const [seatStats, rowStats, bookingStats, trendRaw, topUsersRaw] = await Promise.all([
       // Seat counts grouped by status/type in one pass
       Seat.aggregate([
         { $match: { event_id: eventObjId } },
         { $group: {
           _id: null,
           total:     { $sum: 1 },
-          available: { $sum: { $cond: [{ $eq: ['$status', 'available'] }, 1, 0] } },
-          booked:    { $sum: { $cond: [{ $eq: ['$status', 'booked'] }, 1, 0] } },
-          reserved:  { $sum: { $cond: [{ $eq: ['$status', 'reserved'] }, 1, 0] } },
-          vip:       { $sum: { $cond: [{ $eq: ['$seat_type', 'vip'] }, 1, 0] } },
-          wheelchair: { $sum: { $cond: [{ $eq: ['$seat_type', 'wheelchair'] }, 1, 0] } },
-          blocked:   { $sum: { $cond: [{ $eq: ['$seat_type', 'blocked'] }, 1, 0] } },
+          available: countIf({ $eq: ['$status', 'available'] }),
+          booked:    countIf({ $eq: ['$status', 'booked'] }),
+          reserved:  countIf({ $eq: ['$status', 'reserved'] }),
+          // Blocking also sets status 'reserved' (with no expiry), so it has to be left out here.
+          held:      countIf({ $and: [activeHoldExpr(now), { $ne: ['$seat_type', 'blocked'] }] }),
+          vip:       countIf({ $eq: ['$seat_type', 'vip'] }),
+          wheelchair: countIf({ $eq: ['$seat_type', 'wheelchair'] }),
+          blocked:   countIf({ $eq: ['$seat_type', 'blocked'] }),
         }},
       ]),
-      // Booking totals: confirmed/cancelled, revenue, checked-in
+      // Per row, for the price sections
+      Seat.aggregate([
+        { $match: { event_id: eventObjId } },
+        { $group: {
+          _id: '$row',
+          sellable: countIf({ $ne: ['$seat_type', 'blocked'] }),
+          booked: countIf({ $and: [{ $eq: ['$status', 'booked'] }, { $ne: ['$seat_type', 'blocked'] }] }),
+          revenue: { $sum: { $cond: [{ $eq: ['$status', 'booked'] }, '$price', 0] } },
+        }},
+      ]),
       Booking.aggregate([
         { $match: { event_id: eventObjId } },
+        { $lookup: {
+          from: BookingSeat.collection.name, localField: '_id', foreignField: 'booking_id', as: 'links',
+          pipeline: [{ $project: { _id: 1 } }],
+        } },
         { $group: {
           _id: null,
           total:      { $sum: 1 },
-          confirmed:  { $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, 1, 0] } },
-          cancelled:  { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
-          revenue:    { $sum: { $cond: [{ $eq: ['$status', 'confirmed'] }, '$total_price', 0] } },
-          checked_in: { $sum: { $cond: [{ $and: [{ $eq: ['$status', 'confirmed'] }, '$checked_in'] }, 1, 0] } },
+          confirmed:  countIf(sold),
+          pending:    countIf({ $eq: ['$status', 'pending'] }),
+          cancelled:  countIf({ $eq: ['$status', 'cancelled'] }),
+          refunded:   countIf({ $eq: ['$status', 'refunded'] }),
+          revenue:    { $sum: { $cond: [sold, '$total_price', 0] } },
+          checked_in: countIf(checkedIn),
+          checked_in_seats: { $sum: { $cond: [checkedIn, { $size: '$links' }, 0] } },
         }},
       ]),
-      // Booking trend: last 14 days, confirmed + pending (same as the stats trend)
       Booking.aggregate([
-        { $match: { event_id: eventObjId, status: { $in: ['confirmed', 'pending'] }, created_at: { $gte: fourteenDaysAgo } } },
+        { $match: { event_id: eventObjId, status: 'confirmed', created_at: { $gte: trendStart } } },
         { $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$created_at' } },
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$created_at', timezone: TIMEZONE } },
           count: { $sum: 1 },
         }},
-        { $sort: { _id: 1 } },
       ]),
       // Top 5 users by booking count for this event
       Booking.aggregate([
@@ -77,17 +102,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       ]),
     ]);
 
-    const s = seatStats[0] ?? { total: 0, available: 0, booked: 0, reserved: 0, vip: 0, wheelchair: 0, blocked: 0 };
-    const b = bookingStats[0] ?? { total: 0, confirmed: 0, cancelled: 0, revenue: 0, checked_in: 0 };
+    const s = seatStats[0] ?? { total: 0, available: 0, booked: 0, reserved: 0, held: 0, vip: 0, wheelchair: 0, blocked: 0 };
+    const b = bookingStats[0] ?? {
+      total: 0, confirmed: 0, pending: 0, cancelled: 0, refunded: 0, revenue: 0, checked_in: 0, checked_in_seats: 0,
+    };
 
     // Build trend array for last 14 days, filling zeros for missing days
     const trendMap = new Map((trendRaw as { _id: string; count: number }[]).map((r) => [r._id, r.count]));
-    const now = Date.now();
     const trend = Array.from({ length: 14 }, (_, i) => {
-      const day = new Date(now - (13 - i) * 86400000);
-      // Same UTC YYYY-MM-DD as the $dateToString key above, or the lookup misses.
-      const key = day.toISOString().slice(0, 10);
-      return { date: `${day.getUTCMonth() + 1}/${day.getUTCDate()}`, count: trendMap.get(key) ?? 0 };
+      const date_iso = istDate(trendStart.getTime() + i * DAY_MS);
+      return { date: `${Number(date_iso.slice(5, 7))}/${Number(date_iso.slice(8))}`, date_iso, count: trendMap.get(date_iso) ?? 0 };
+    });
+
+    // Rows in seat-map order (A..Z, then AA..), split into thirds the same way seats are priced.
+    const rows = (rowStats as { _id: string; sellable: number; booked: number; revenue: number }[])
+      .sort((x, y) => x._id.length - y._id.length || x._id.localeCompare(y._id));
+    const tiers = ['Front', 'Back', 'Balcony'].map((label) => ({ label, sellable: 0, booked: 0, revenue: 0 }));
+    rows.forEach((row, i) => {
+      const tier = tiers[tierOfRow(i, rows.length)];
+      tier.sellable += row.sellable;
+      tier.booked += row.booked;
+      tier.revenue += row.revenue;
     });
 
     const most_active_users = (topUsersRaw as { _id: unknown; count: number; user?: { first_name?: string; last_name?: string; email?: string; student_id?: string; course?: string } }[]).map((r) => ({
@@ -98,24 +133,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       bookings: r.count,
     }));
 
-    // Blocked seats can't be sold, so they don't count toward capacity.
-    const sellable = s.total - s.blocked;
-    const occupancy_pct = sellable > 0 ? Math.round((s.booked / sellable) * 100) : 0;
-
     return res.status(200).json({
       total_seats: s.total,
       available_seats: s.available,
       booked_seats: s.booked,
       reserved_seats: s.reserved,
+      held_seats: s.held,
       vip_seats: s.vip,
       wheelchair_seats: s.wheelchair ?? 0,
       blocked_seats: s.blocked,
       total_bookings: b.total,
       confirmed_bookings: b.confirmed,
+      pending_bookings: b.pending,
       cancelled_bookings: b.cancelled,
+      refunded_bookings: b.refunded,
       revenue: b.revenue,
       checked_in: b.checked_in,
-      occupancy_pct,
+      checked_in_seats: b.checked_in_seats,
+      // Blocked seats can't be sold, so they don't count toward capacity.
+      occupancy_pct: percent(s.booked, s.total - s.blocked),
+      tiers,
       booking_trend: trend,
       most_active_users,
     });

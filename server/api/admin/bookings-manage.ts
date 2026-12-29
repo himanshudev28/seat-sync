@@ -9,7 +9,8 @@ import Event from '../../models/Event.js';
 import { setCorsHeaders } from '../_utils/cors.js';
 import { requireAdmin } from '../_utils/auth.js';
 import { HttpError, badRequest, handleApiError, notFound } from '../_utils/http.js';
-import { clampInt, escapeRegex, objectId, str } from '../_utils/validate.js';
+import { clampInt, objectId, str } from '../_utils/validate.js';
+import { bookingSearchFilter } from '../bookings/_search.js';
 import { BOOKING_STATUSES, setBookingStatus, type BookingStatus } from '../bookings/_status.js';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -44,7 +45,8 @@ function buildFilter(query: Record<string, unknown>) {
     }
     filter.status = query.status;
   }
-  if (query.checked_in !== undefined) filter.checked_in = query.checked_in === 'true';
+  // ANDed, not assigned: "status checked-in" plus "not checked in" must match nothing.
+  if (query.checked_in !== undefined) filter.$and = [{ checked_in: query.checked_in === 'true' }];
 
   if (query.dateFrom || query.dateTo) {
     const tz = query.tz === undefined || query.tz === '' ? 0 : Number(query.tz);
@@ -66,36 +68,9 @@ async function getBookingsWithDetails(filter: Record<string, unknown>, options: 
 }) {
   const { skip, limit, search } = options;
 
-  let bookingFilter = { ...filter };
-
-  // If search is provided, first find matching users/events
-  if (typeof search === 'string' && search.trim()) {
-    const s = escapeRegex(str(search, { max: 100 }));
-    const raw = search.trim();
-    const [matchingUsers, matchingEvents] = await Promise.all([
-      User.find({
-        $or: [
-          { email: { $regex: s, $options: 'i' } },
-          { first_name: { $regex: s, $options: 'i' } },
-          { last_name: { $regex: s, $options: 'i' } },
-        ],
-      }).select('_id').lean(),
-      Event.find({ title: { $regex: s, $options: 'i' } }).select('_id').lean(),
-    ]);
-
-    const userIds = matchingUsers.map((u) => (u as { _id: unknown })._id);
-    const eventIds = matchingEvents.map((e) => (e as { _id: unknown })._id);
-
-    // Also try matching booking _id directly if it looks valid
-    const orClauses: unknown[] = [];
-    if (userIds.length) orClauses.push({ user_id: { $in: userIds } });
-    if (eventIds.length) orClauses.push({ event_id: { $in: eventIds } });
-    if (/^[a-f\d]{24}$/i.test(raw)) orClauses.push({ _id: new mongoose.Types.ObjectId(raw) });
-
-    if (orClauses.length === 0) return { bookings: [], total: 0 };
-
-    bookingFilter = { ...bookingFilter, $or: orClauses };
-  }
+  const matching = await bookingSearchFilter(search);
+  // $and: the check-in filter already uses $and.
+  const bookingFilter = matching ? { $and: [filter, matching] } : filter;
 
   const [rawBookings, total] = await Promise.all([
     Booking.find(bookingFilter)
@@ -229,12 +204,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // GET: list bookings
     if (req.method === 'GET') {
       const q = req.query as Record<string, string>;
+      const text = q.search || q.q;
       const pageNum = clampInt(q.page, 1, 1, 100_000);
       const limitNum = clampInt(q.limit, 20, 1, 100);
       const skip = (pageNum - 1) * limitNum;
 
       const filter = buildFilter({ eventId: q.eventId, status: q.status, checked_in: q.checked_in, dateFrom: q.dateFrom, dateTo: q.dateTo, tz: q.tz });
-      const { bookings, total } = await getBookingsWithDetails(filter, { skip, limit: limitNum, search: q.search });
+      const { bookings, total } = await getBookingsWithDetails(filter, { skip, limit: limitNum, search: text });
 
       return res.status(200).json({
         data: bookings,

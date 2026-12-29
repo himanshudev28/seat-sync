@@ -14,6 +14,7 @@ const fmtDate = (iso: string) => {
 const paidLabel = (t: TicketData) => (t.isFree || t.total <= 0 ? "Free" : formatPrice(t.total));
 
 const statusInfo = (t: TicketData): { label: string; tone?: "warn" | "bad" } => {
+  if (t.demo) return { label: "Demo", tone: "warn" };
   if (t.status === "cancelled") return { label: "Cancelled", tone: "bad" };
   if (t.status === "refunded") return { label: "Refunded", tone: "bad" };
   if (t.status === "pending") return { label: "Pending", tone: "warn" };
@@ -53,6 +54,15 @@ const Field = ({ label, children, mono }: { label: string; children: React.React
   </div>
 );
 
+/** Marks a sample ticket. Takes its own space, so it never covers the QR or any text. */
+export function DemoStamp({ onPaper }: { onPaper?: boolean }) {
+  return (
+    <p className="tk-demo" data-paper={onPaper || undefined}>
+      DEMO · NOT VALID FOR ENTRY
+    </p>
+  );
+}
+
 /** Front: the event, seats and holder, with the QR on the tear-off stub. */
 export function TicketFront({ t, qr, hidden = false }: { t: TicketData; qr: string; hidden?: boolean }) {
   const status = statusInfo(t);
@@ -84,6 +94,7 @@ export function TicketFront({ t, qr, hidden = false }: { t: TicketData; qr: stri
           </div>
           <span className="tk-admit">{admitLabel(t)}</span>
         </header>
+        {t.demo && <DemoStamp />}
 
         <div>
           {t.category && <p className="tk-cat">{t.category}</p>}
@@ -94,7 +105,7 @@ export function TicketFront({ t, qr, hidden = false }: { t: TicketData; qr: stri
           <Field label="Date">{fmtDate(t.date)}</Field>
           <Field label="Time">{t.time || "See event"}</Field>
           <Field label="Venue">{t.venue || "—"}</Field>
-          <Field label="Paid" mono>
+          <Field label={t.demo ? "Total" : "Paid"} mono>
             {paidLabel(t)}
           </Field>
         </div>
@@ -126,9 +137,9 @@ export function TicketFront({ t, qr, hidden = false }: { t: TicketData; qr: stri
       </div>
 
       <div className="tk-stub">
-        <p className="tk-stub-label">Scan at entry</p>
+        <p className="tk-stub-label">{t.demo ? "Sample QR" : "Scan at entry"}</p>
         {qr ? (
-          <img src={qr} alt="Ticket QR code. Show it at the entrance to be scanned." className="tk-qr" width={168} height={168} draggable={false} />
+          <img src={qr} alt={t.demo ? "Demo ticket QR code. Not valid for entry." : "Ticket QR code. Show it at the entrance to be scanned."} className="tk-qr" width={168} height={168} draggable={false} />
         ) : (
           <div className="tk-qr tk-qr-empty" role="img" aria-label="QR code loading">
             <QrCode className="h-12 w-12" aria-hidden="true" />
@@ -138,6 +149,7 @@ export function TicketFront({ t, qr, hidden = false }: { t: TicketData; qr: stri
         <span className="tk-status" data-tone={status.tone}>
           {status.label}
         </span>
+        {t.demo && <DemoStamp onPaper />}
       </div>
     </section>
   );
@@ -152,14 +164,25 @@ export function TicketBack({ t, hidden }: { t: TicketData; hidden: boolean }) {
         <span className="tk-back-word" aria-hidden="true">
           SEATSYNC
         </span>
+        {t.demo && <DemoStamp />}
         <div>
           <span className="tk-label">Good to know</span>
           <ul className="tk-rules mt-2">
             {t.note && <li>{t.note}</li>}
-            <li>Bring your ID: staff may ask to see it with your ticket.</li>
-            <li>One QR code admits everyone on this booking: {t.seats.length || 1} seat{t.seats.length === 1 ? "" : "s"}.</li>
-            <li>It is checked in once at the door, so keep it private and don't post it.</li>
-            <li>Cancelled or refunded tickets are void and won't scan.</li>
+            {t.demo ? (
+              <>
+                <li>The film and the venue are made up, and nothing was charged.</li>
+                <li>A real ticket has one QR code for every seat on the booking.</li>
+                <li>Real tickets are checked in once, at the door.</li>
+              </>
+            ) : (
+              <>
+                <li>Bring your ID: staff may ask to see it with your ticket.</li>
+                <li>One QR code admits everyone on this booking: {t.seats.length || 1} seat{t.seats.length === 1 ? "" : "s"}.</li>
+                <li>It is checked in once at the door, so keep it private and don't post it.</li>
+                <li>Cancelled or refunded tickets are void and won't scan.</li>
+              </>
+            )}
           </ul>
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-3">
@@ -169,9 +192,10 @@ export function TicketBack({ t, hidden }: { t: TicketData; hidden: boolean }) {
       </div>
       <div className="tk-stub">
         <p className="tk-stub-label">Booking reference</p>
-        <p className="font-display text-4xl font-extrabold tracking-wide">{t.ref}</p>
+        <p className={`font-display font-extrabold tracking-wide ${t.demo ? "whitespace-nowrap text-3xl" : "text-4xl"}`}>{t.ref}</p>
         <div className="tk-barcode" aria-hidden="true" />
         <p className="tk-ref">seatsync</p>
+        {t.demo && <DemoStamp onPaper />}
       </div>
     </section>
   );
@@ -286,6 +310,7 @@ export function Ticket3D({
       data-flipped={flipped || undefined}
       data-reveal={celebrate || undefined}
       data-draggable={onFlip ? "" : undefined}
+      data-demo={t.demo || undefined}
       {...handlers}
     >
       {celebrate && <Burst />}

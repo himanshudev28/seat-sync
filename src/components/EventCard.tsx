@@ -10,10 +10,13 @@ import {
 } from "lucide-react";
 import { Event } from "@/types";
 import { formatPrice } from "@/lib/utils";
+import { revealRef } from "@/hooks/useReveal";
+import { yearSuffix } from "./event/dateLabel";
+import { SampleBadge } from "./event/SampleBadge";
 import { imageUrl as sizedImage, imageSrcSet, SIZES, WIDTHS } from "@/lib/img";
 
 // Module-scope formatter (date-fns removed from the always-loaded bundle).
-// Reproduces date-fns "EEE, d MMM" in en-US, e.g. "Sat, 12 Dec".
+// Reproduces date-fns "EEE, d MMM" in en-US, e.g. "Sat, 12 Dec"; other years add the year.
 const dateParts = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
   day: "numeric",
@@ -21,7 +24,7 @@ const dateParts = new Intl.DateTimeFormat("en-US", {
 });
 const formatShortDate = (d: Date): string => {
   const p = Object.fromEntries(dateParts.formatToParts(d).map((x) => [x.type, x.value]));
-  return `${p.weekday}, ${p.day} ${p.month}`;
+  return `${p.weekday}, ${p.day} ${p.month}${yearSuffix(d)}`;
 };
 
 /** Port of date-fns formatDistanceToNow(d, { addSuffix: true }) (en-US wording). */
@@ -106,6 +109,7 @@ export const EventCard = memo(function EventCard({
     availableSeats,
     totalSeats,
     category,
+    isSample,
   } = event;
   const [brokenImage, setBrokenImage] = useState<string>();
 
@@ -128,15 +132,12 @@ export const EventCard = memo(function EventCard({
       : "bg-success";
 
   return (
-    <div
-      className="h-full motion-safe:animate-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:fill-mode-both"
-      style={{ animationDelay: `${(index % 4) * 100}ms` }}
-    >
+    <div ref={revealRef} className="reveal reveal-deep h-full" style={{ "--i": index % 4 } as React.CSSProperties}>
       <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0">
         {/* Image */}
         <div className="relative flex-shrink-0">
           <Link to={`/events/${id}`} className="block" tabIndex={-1} aria-hidden="true">
-            <div className="relative aspect-[16/10] w-full overflow-hidden">
+            <div className="parallax relative aspect-[16/10] w-full overflow-hidden">
               <EventPoster title={title} category={category} />
               {imageUrl && imageUrl !== brokenImage && (
                 <img
@@ -148,7 +149,7 @@ export const EventCard = memo(function EventCard({
                   referrerPolicy="no-referrer"
                   loading="lazy"
                   decoding="async"
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none"
+                  className="parallax-img absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transition-none"
                   onError={() => setBrokenImage(imageUrl)}
                 />
               )}
@@ -204,10 +205,11 @@ export const EventCard = memo(function EventCard({
 
         {/* Body */}
         <div className="flex flex-1 flex-col gap-3 p-4">
-          {category && (
-            <span className="text-label uppercase text-primary">
-              {category}
-            </span>
+          {(category || isSample) && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-label uppercase text-primary">{category}</span>
+              {isSample && <SampleBadge />}
+            </div>
           )}
           <Link to={`/events/${id}`} className="group/title min-w-0">
             <h3 className="font-display text-card-title line-clamp-2 text-foreground transition-colors duration-150 group-hover/title:text-primary">

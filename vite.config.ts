@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { localApiPlugin } from "./plugins/vite-local-api";
+import { BOOT_BLOCK, routeMeta, withHead, type PageMeta } from "./shared/seo";
 
 // Vite emits `<link rel="modulepreload">` for every chunk it can reach from
 // the entry — including heavy route-only chunks (jspdf, qrcode, html2canvas).
@@ -42,6 +43,38 @@ function preloadFonts(patterns: RegExp[]): Plugin {
   };
 }
 
+// Static heads, so crawlers and link previews get each page's own metadata without running JS.
+// index.html gets the home head (also in dev). The build copies the finished index.html (preloads
+// included) into the other pages vercel.json serves.
+function pageHeads(): Plugin {
+  const noindex = (title: string, path: string): PageMeta => ({
+    title,
+    description: routeMeta("/").description,
+    path,
+    noindex: true,
+  });
+  const pages: Record<string, PageMeta> = {
+    "events.html": routeMeta("/events"),
+    "demo.html": routeMeta("/demo"),
+    // Signed-in pages, and the template api/seo.ts fills for /events/:id.
+    "app.html": noindex("SeatSync", "/app"),
+    "404.html": noindex("Page not found · SeatSync", "/404"),
+  };
+  return {
+    name: "seo-page-heads",
+    enforce: "post",
+    transformIndexHtml: (html) => withHead(html, routeMeta("/")),
+    generateBundle(_options, bundle) {
+      const index = bundle["index.html"];
+      if (!index || index.type !== "asset") return this.error("index.html was not built");
+      const shell = String(index.source).replace(BOOT_BLOCK, "");
+      for (const [fileName, meta] of Object.entries(pages)) {
+        this.emitFile({ type: "asset", fileName, source: withHead(shell, meta) });
+      }
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   // Expose all .env vars (not just VITE_*) to process.env so API handlers
@@ -56,6 +89,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      pageHeads(),
       mode === 'development' && localApiPlugin(),
       // Keep only critical vendor chunks in <link rel="modulepreload">.
       // Other route chunks are fetched on demand (or via our idle warm-up).

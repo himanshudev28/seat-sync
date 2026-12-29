@@ -25,6 +25,8 @@ export interface IEvent extends Document {
   is_featured: boolean;
   /** Shows as one of the two spotlight cards over the hero image. */
   is_spotlight: boolean;
+  /** Fictional demo listing. Set only by the seed and docs/live-db/4-sample-events.sh. */
+  is_sample: boolean;
   created_by: string;
   max_seats_per_user: number;
   is_bookings_open: boolean;
@@ -49,6 +51,7 @@ const EventSchema = new Schema<IEvent>(
     is_published: { type: Boolean, default: false },
     is_featured: { type: Boolean, default: false },
     is_spotlight: { type: Boolean, default: false },
+    is_sample: { type: Boolean, default: false },
     created_by: { type: String, required: true },
     max_seats_per_user: { type: Number, default: 10 },
     is_bookings_open: { type: Boolean, default: true },

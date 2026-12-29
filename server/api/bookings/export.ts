@@ -95,7 +95,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         b.status,
         (b as any).checked_in ? 'Yes' : 'No',
         b.total_price.toFixed(2),
-        new Date(b.created_at).toLocaleString(),
+        // The server runs in UTC; the export is read in India.
+        new Date(b.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
         (b as any).booking_note ?? '',
       ];
     });

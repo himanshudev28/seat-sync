@@ -12,6 +12,8 @@ import { toast } from "@/components/ui/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPrice } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/components/authErrors";
+import { revealRef } from "@/hooks/useReveal";
 
 type Profile = {
   id: string;
@@ -51,7 +53,9 @@ export default function Profile() {
   const [updating, setUpdating] = useState(false);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
-  const [bookingFilter, setBookingFilter] = useState<"all" | "confirmed" | "cancelled" | "refunded">("all");
+  const [profileError, setProfileError] = useState(false);
+  const [bookingsError, setBookingsError] = useState(false);
+  const [bookingFilter, setBookingFilter] = useState<"all" | "confirmed" | "pending" | "cancelled" | "refunded">("all");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -67,6 +71,8 @@ export default function Profile() {
 
   const fetchProfile = async () => {
     if (!user) return;
+    setLoading(true);
+    setProfileError(false);
     try {
       const res = await fetch("/api/auth/me", {
       });
@@ -89,7 +95,7 @@ export default function Profile() {
       setAvatarUrl(p.avatar_url || "");
     } catch (error: any) {
       console.error("Error fetching profile:", error);
-      toast({ title: "Error", description: "Failed to load profile data", variant: "destructive" });
+      setProfileError(true);
     } finally {
       setLoading(false);
     }
@@ -98,6 +104,7 @@ export default function Profile() {
   const fetchBookings = async () => {
     if (!user) return;
     setLoadingBookings(true);
+    setBookingsError(false);
     try {
       const response = await fetch(`/api/bookings?userId=${user.id}`, {
       });
@@ -124,11 +131,7 @@ export default function Profile() {
       setBookings(normalized);
     } catch (error: any) {
       console.error("Error fetching bookings:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load booking history",
-        variant: "destructive",
-      });
+      setBookingsError(true);
     } finally {
       setLoadingBookings(false);
     }
@@ -143,8 +146,8 @@ export default function Profile() {
         headers: { "Content-Type": "application/json",  },
         body: JSON.stringify({ first_name: firstName, last_name: lastName, avatar_url: avatarUrl }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Update failed");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || "Update failed");
       // Re-read the session so the header and other pages see the new name/avatar.
       void refresh();
       toast({ title: "Saved", description: "Profile updated successfully" });
@@ -161,8 +164,12 @@ export default function Profile() {
       toast({ title: "Mismatch", description: "New passwords do not match.", variant: "destructive" });
       return;
     }
-    if (newPassword.length < 6) {
-      toast({ title: "Too short", description: "Password must be at least 6 characters.", variant: "destructive" });
+    if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > MAX_PASSWORD_LENGTH) {
+      toast({
+        title: "Check the password length",
+        description: `Use ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`,
+        variant: "destructive",
+      });
       return;
     }
     setChangingPassword(true);
@@ -172,8 +179,8 @@ export default function Profile() {
         headers: { "Content-Type": "application/json",  },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Password change failed");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || "Password change failed");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -240,13 +247,27 @@ export default function Profile() {
     );
   }
 
+  if (profileError) {
+    return (
+      <div className="container mx-auto py-8 px-4">
+        <Card className="max-w-md mx-auto">
+          <CardContent role="alert" className="py-12 text-center">
+            <h1 className="font-display text-card-title mb-1">Couldn't load your profile</h1>
+            <p className="text-muted-foreground mb-6">Check your connection and try again.</p>
+            <Button variant="secondary" onClick={() => { void fetchProfile(); void fetchBookings(); }}>Try again</Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const initials = `${(firstName || "?")[0]}${(lastName || "?")[0]}`.toUpperCase();
 
   return (
     <div className="container mx-auto py-8 px-4 animate-fade-in-up motion-reduce:animate-none">
       <div className="max-w-4xl mx-auto">
         {/* ── Avatar header ─────────────────────────────────── */}
-        <div className="flex flex-col items-center mb-8">
+        <div ref={revealRef} className="reveal flex flex-col items-center mb-8">
           <div className="relative mb-4">
             <div className="h-20 w-20 rounded-full bg-primary flex items-center justify-center ring-4 ring-background shadow-lg shadow-primary/20">
               <span className="text-2xl font-bold text-primary-foreground">{initials}</span>
@@ -366,17 +387,19 @@ export default function Profile() {
                 <div className="space-y-2">
                   <Label htmlFor="currentPw">Current Password</Label>
                   <Input id="currentPw" type="password" value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Current password" />
+                    onChange={(e) => setCurrentPassword(e.target.value)} placeholder="Current password" autoComplete="current-password" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="newPw">New Password</Label>
                   <Input id="newPw" type="password" value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)} placeholder="Min 6 characters" />
+                    onChange={(e) => setNewPassword(e.target.value)} placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+                    autoComplete="new-password" aria-describedby="newPw-hint" />
+                  <p id="newPw-hint" className="text-xs text-muted-foreground">{MIN_PASSWORD_LENGTH} to {MAX_PASSWORD_LENGTH} characters.</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="confirmPw">Confirm New Password</Label>
                   <Input id="confirmPw" type="password" value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Repeat new password" />
+                    onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Repeat new password" autoComplete="new-password" />
                   {confirmPassword && newPassword !== confirmPassword && (
                     <p className="text-xs text-destructive">Passwords do not match</p>
                   )}
@@ -393,7 +416,7 @@ export default function Profile() {
               <CardHeader className="pb-2">
                 <CardTitle className="font-display text-card-title">Booking History</CardTitle>
                 <div className="flex flex-wrap gap-2 pt-2">
-                  {(["all", "confirmed", "cancelled", "refunded"] as const).map((f) => (
+                  {(["all", "confirmed", "pending", "cancelled", "refunded"] as const).map((f) => (
                     <button key={f}
                       onClick={() => setBookingFilter(f)}
                       aria-pressed={bookingFilter === f}
@@ -403,7 +426,7 @@ export default function Profile() {
                           : "bg-background border-border hover:bg-surface-secondary"
                       }`}>
                       {f.charAt(0).toUpperCase() + f.slice(1)}
-                      {f === "all" ? ` (${bookings.length})` : ` (${bookings.filter(b => b.status === f).length})`}
+                      {!bookingsError && !loadingBookings && ` (${f === "all" ? bookings.length : bookings.filter(b => b.status === f).length})`}
                     </button>
                   ))}
                 </div>
@@ -419,6 +442,12 @@ export default function Profile() {
                       </div>
                     ))}
                   </div>
+                ) : bookingsError ? (
+                  <div role="alert" className="text-center py-12">
+                    <p className="font-display text-card-title mb-2">Couldn't load your bookings</p>
+                    <p className="text-muted-foreground mb-6">Check your connection and try again.</p>
+                    <Button variant="secondary" onClick={() => void fetchBookings()}>Try again</Button>
+                  </div>
                 ) : bookings.length === 0 ? (
                   <div className="text-center py-12">
                     <p className="font-display text-card-title mb-2">No bookings found</p>
@@ -427,6 +456,9 @@ export default function Profile() {
                   </div>
                 ) : (
                   <div className="space-y-4">
+                    {bookingFilter !== "all" && !bookings.some((b) => b.status === bookingFilter) && (
+                      <p className="py-10 text-center text-muted-foreground">No {bookingFilter} bookings.</p>
+                    )}
                     {bookings
                       .filter((b) => bookingFilter === "all" || b.status === bookingFilter)
                       .map((booking) => (

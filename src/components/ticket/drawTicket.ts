@@ -131,13 +131,26 @@ const loadImage = (src: string) =>
 
 type SeatChip = { text: string; w: number; tone: "vip" | "access" | "plain" };
 
+/** "Not valid for entry" box for sample tickets, centred on `cx` with its top at `y`. */
+function demoStamp(ctx: Ctx, cx: number, y: number, color: string) {
+  const label = "DEMO · NOT VALID FOR ENTRY";
+  const w = measure(ctx, label, F.stubLabel, "0.8px") + 22;
+  roundRect(ctx, cx - w / 2, y, w, 27, 8);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 3]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  text(ctx, label, cx, y + 14, F.stubLabel, color, { align: "center", baseline: "middle", spacing: "0.8px" });
+}
+
 export async function drawTicket(t: TicketData, qrDataUrl: string, scale = 2.5): Promise<HTMLCanvasElement> {
   const d = new Date(t.date);
   const meta: [string, string, string][] = [
     ["DATE", Number.isNaN(d.getTime()) ? "—" : dateFmt.format(d), F.value],
     ["TIME", t.time || "See event", F.value],
     ["VENUE", t.venue || "—", F.value],
-    ["PAID", t.isFree || t.total <= 0 ? "Free" : formatPrice(t.total), F.money],
+    [t.demo ? "TOTAL" : "PAID", t.isFree || t.total <= 0 ? "Free" : formatPrice(t.total), F.money],
   ];
   const people = (
     [
@@ -305,6 +318,8 @@ export async function drawTicket(t: TicketData, qrDataUrl: string, scale = 2.5):
   ctx.fill();
   text(ctx, admit, right - admitW / 2, y0 + 41, F.admit, INK, { spacing: "1.2px", align: "center", baseline: "middle" });
 
+  if (t.demo) demoStamp(ctx, (left + right) / 2 + 12, y0 + 26, CORAL);
+
   // Title block.
   if (catY !== null) text(ctx, t.category.toUpperCase(), left, y0 + catY, F.cat, CORAL, { spacing: "2.3px" });
   titleLines.forEach((l, i) => text(ctx, l, left, y0 + titleYs[i], F.title(titleSize), "#fff"));
@@ -392,7 +407,7 @@ export async function drawTicket(t: TicketData, qrDataUrl: string, scale = 2.5):
   // Stub, centred vertically on a taller ticket.
   const cx = xp + STUB / 2;
   const sy = y0 + (H - MIN_H) / 2;
-  text(ctx, "SCAN AT ENTRY", cx, sy + 64, F.stubLabel, "rgba(21,17,15,0.7)", { align: "center", spacing: "2.3px" });
+  text(ctx, t.demo ? "SAMPLE QR" : "SCAN AT ENTRY", cx, sy + 64, F.stubLabel, "rgba(21,17,15,0.7)", { align: "center", spacing: "2.3px" });
   const q = 176;
   roundRect(ctx, cx - q / 2, sy + 82, q, q, 12);
   ctx.fillStyle = "#fff";
@@ -402,8 +417,9 @@ export async function drawTicket(t: TicketData, qrDataUrl: string, scale = 2.5):
   ctx.imageSmoothingEnabled = true;
   text(ctx, `No. ${t.ref}`, cx, sy + 290, F.ref, INK, { align: "center", spacing: "0.8px" });
 
-  const [statusText, statusColor] =
-    t.status === "cancelled"
+  const [statusText, statusColor] = t.demo
+    ? ["DEMO", "#965004"]
+    : t.status === "cancelled"
       ? ["CANCELLED", "#b42318"]
       : t.status === "refunded"
         ? ["REFUNDED", "#b42318"]
@@ -417,6 +433,9 @@ export async function drawTicket(t: TicketData, qrDataUrl: string, scale = 2.5):
   ctx.fillStyle = `${statusColor}1a`; // ~10% tint of the status colour
   ctx.fill();
   text(ctx, statusText, cx, sy + 318.5, F.status, statusColor, { align: "center", baseline: "middle", spacing: "0.7px" });
+
+  // Under the status pill: clear of the QR and every line of text.
+  if (t.demo) demoStamp(ctx, cx, sy + 342, "#b42318");
 
   return canvas;
 }

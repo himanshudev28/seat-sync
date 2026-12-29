@@ -13,7 +13,10 @@ export const OAUTH_ERRORS: Record<string, string> = {
 
 export function oauthErrorMessage(code: string | null): string {
   if (!code) return "";
-  return OAUTH_ERRORS[code] ?? "Sign-in didn't complete. Please try again.";
+  // Own keys only: "toString" and the like would otherwise return Object's own members.
+  return Object.prototype.hasOwnProperty.call(OAUTH_ERRORS, code)
+    ? OAUTH_ERRORS[code]
+    : "Sign-in didn't complete. Please try again.";
 }
 
 /** Minimum password length, matching the server's rule. */

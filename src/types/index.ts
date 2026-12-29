@@ -11,6 +11,7 @@ export interface Event {
   totalSeats: number;
   availableSeats: number;
   category: string;
+  isSample?: boolean;
 }
 
 export interface Seat {

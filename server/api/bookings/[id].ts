@@ -19,7 +19,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Scoped to the authenticated user so users cannot access each other's bookings
     const booking = (await Booking.findOne({ _id: id, user_id: userId })
-      .populate('event_id')
+      .populate('event_id', '-banned_users -created_by')
       .lean()) as unknown as Record<string, unknown> | null;
     if (!booking) throw notFound('Booking not found');
 

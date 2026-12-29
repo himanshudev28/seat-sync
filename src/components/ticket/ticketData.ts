@@ -76,6 +76,8 @@ export type TicketData = {
   studentIdLabel: string;
   courseLabel: string;
   note: string;
+  /** Sample ticket from /demo: stamped "not valid for entry" on screen and in downloads. */
+  demo?: boolean;
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the booking API is untyped JSON */

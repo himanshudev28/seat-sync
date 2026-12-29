@@ -32,7 +32,7 @@ export function BrowseScreen() {
         Search events, artists, venues
       </div>
       <div className="flex flex-wrap gap-2">
-        {["All", "Concert", "Sports", "Theatre"].map((c, i) => (
+        {["All", "Concert", "Movie", "Comedy"].map((c, i) => (
           <span
             key={c}
             className={`rounded-full px-3 py-1 text-xs font-semibold ${

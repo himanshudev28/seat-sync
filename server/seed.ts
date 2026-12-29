@@ -15,6 +15,8 @@ import SeatModel from './models/Seat.js';
 import BookingModel from './models/Booking.js';
 import { assertSafeSeedTarget } from './seedGuard.js';
 import { tierPrice } from './seatPricing.js';
+import { buildSeatLayout } from './api/seats/generate.js';
+import sampleEvents from './sampleEvents.json';
 
 /**
  * Event dates are relative to "now" so a fresh seed is always bookable, and expressed as
@@ -190,7 +192,28 @@ async function seed() {
     console.log(`💺  ${seats.length} seats created for "${event.title}".`);
   }
 
-  console.log(`\n🎉  Seeded ${events.length} events with ${totalSeats} total seats\n`);
+  // ── Sample listings (fictional; the live ones come from docs/live-db/4-sample-events.sh) ──
+  for (const { key: _key, rows, cols, ...fields } of sampleEvents) {
+    const event = await EventModel.create({
+      ...fields,
+      is_sample: true,
+      is_published: true,
+      created_by: 'seatsync-samples',
+      ticket_settings: {
+        issuer: null,
+        show_holder: true,
+        show_student_id: false,
+        show_course: false,
+        note: 'Sample event. Not a real show.',
+      },
+    });
+    const layout = buildSeatLayout({ numberOfRows: rows, numberOfColumns: cols }, event.is_free ? 0 : event.price);
+    await SeatModel.insertMany(layout.seats.map((s) => ({ ...s, event_id: event._id, status: 'available' as const })));
+    totalSeats += layout.seats.length;
+  }
+  console.log(`🎟   ${sampleEvents.length} sample events created.`);
+
+  console.log(`\n🎉  Seeded ${events.length + sampleEvents.length} events with ${totalSeats} total seats\n`);
   console.log('   Admin login  →  admin@example.com  /  admin123');
   console.log('   User login   →  user@example.com   /  user1234\n');
   process.exit(0);

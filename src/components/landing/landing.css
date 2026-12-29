@@ -377,28 +377,44 @@
 .lp-ticket-shadow {
   filter: drop-shadow(0 30px 40px hsl(var(--lp-glow) / 0.28)) drop-shadow(0 6px 10px rgb(0 0 0 / 0.12));
 }
-.lp-ticket {
+/* Two pieces, body and stub, each with half of the notches at the perforation. */
+.lp-ticket-body {
   --notch: 18px;
-  --perf-y: calc(100% - 132px);
   -webkit-mask:
-    radial-gradient(circle var(--notch) at 0 var(--perf-y), #0000 98%, #000) left / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% var(--perf-y), #0000 98%, #000) right / 51% 100% no-repeat;
+    radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
   mask:
-    radial-gradient(circle var(--notch) at 0 var(--perf-y), #0000 98%, #000) left / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% var(--perf-y), #0000 98%, #000) right / 51% 100% no-repeat;
+    radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
+}
+.lp-stub {
+  --notch: 18px;
+  -webkit-mask:
+    radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
 }
 .lp-perf {
   border-top: 2px dashed hsl(var(--primary-foreground) / 0.45);
 }
 @media (min-width: 768px) {
-  .lp-ticket {
-    --perf-x: calc(100% - 210px);
+  .lp-ticket-body {
     -webkit-mask:
-      radial-gradient(circle var(--notch) at var(--perf-x) 0, #0000 98%, #000) top / 100% 51% no-repeat,
-      radial-gradient(circle var(--notch) at var(--perf-x) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+      radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
     mask:
-      radial-gradient(circle var(--notch) at var(--perf-x) 0, #0000 98%, #000) top / 100% 51% no-repeat,
-      radial-gradient(circle var(--notch) at var(--perf-x) 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+      radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+  }
+  .lp-stub {
+    -webkit-mask:
+      radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
+    mask:
+      radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top / 100% 51% no-repeat,
+      radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom / 100% 51% no-repeat;
   }
   .lp-perf {
     border-top: 0;
@@ -489,29 +505,6 @@
   [data-lp-paused] :is(.lp-plane, .lp-pin, .lp-beam, .lp-bob, .lp-seat) {
     animation-play-state: paused;
   }
-
-  /* Scroll-linked: the venue sinks and dims as the hero scrolls away, and
-     sections settle in as they arrive. Unsupported browsers keep the static,
-     fully visible layout. */
-  @supports (animation-timeline: view()) {
-    .lp-venue-scroll {
-      animation: lp-venue-out linear both;
-      animation-timeline: view();
-      animation-range: exit 0% exit 90%;
-    }
-    .lp-reveal {
-      animation: lp-reveal linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 70%;
-    }
-    /* The tape slides as the page scrolls and never moves on its own, so
-       there is nothing to pause (WCAG 2.2.2). */
-    .lp-marquee {
-      animation: lp-tape-slide linear both;
-      animation-timeline: view();
-      animation-range: cover;
-    }
-  }
 }
 
 @keyframes lp-fade {
@@ -550,10 +543,188 @@
   from { transform: translateX(-2%); }
   to { transform: translateX(-14%); }
 }
-@keyframes lp-venue-out {
-  to { transform: translateY(-10%) scale(0.9); opacity: 0.25; }
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   SCROLL SCENES: one moment per section. Scroll-linked CSS only; transform,
+   opacity and clip-path only. Without support, reduced motion or on paper the
+   page is simply still and complete.
+══════════════════════════════════════════════════════════════════════ */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* Hero: the venue tips and pushes in as you leave it. */
+    .lp-venue-scroll {
+      view-timeline: --lp-venue block;
+    }
+    .lp-venue-tip {
+      animation: lp-venue-leave linear both;
+      animation-timeline: --lp-venue;
+      animation-range: exit 0% exit 100%;
+    }
+
+    /* Category tape: slides and straightens with the page, never on its own (WCAG 2.2.2). */
+    .lp-tape-scene {
+      view-timeline: --lp-tape block;
+    }
+    .lp-marquee {
+      animation: lp-tape-slide linear both;
+      animation-timeline: --lp-tape;
+      animation-range: cover;
+    }
+    .lp-tape {
+      animation: lp-tape-turn linear both;
+      animation-timeline: --lp-tape;
+      animation-range: cover;
+    }
+
+    .lp-device {
+      animation: lp-device-face linear both;
+      animation-timeline: --steps;
+      animation-range: cover 30vh cover calc(100% - 30vh);
+    }
+
+    /* How it works: the number fills and the phone turns to face you. */
+    .lp-step-item {
+      view-timeline: --lp-step block;
+    }
+    .lp-step-item .lp-step-num {
+      color: transparent;
+      -webkit-text-stroke-color: hsl(var(--lp-ink-fg) / 0.5);
+    }
+    .lp-step-num::after {
+      content: attr(data-num);
+      position: absolute;
+      inset: 0;
+      color: hsl(var(--primary));
+      -webkit-text-stroke-color: transparent;
+      animation: lp-num-fill linear both;
+      animation-timeline: --lp-step;
+      animation-range: cover 18vh cover 45vh;
+    }
+    .lp-phone {
+      view-timeline: --lp-phone block;
+    }
+    .lp-phone > * {
+      animation: lp-phone-face linear both;
+      animation-timeline: --lp-phone;
+      animation-range: cover 0% cover 45%;
+    }
+
+    /* Quote: the words light up as it rises. All lit by a third of the way up. */
+    .lp-words {
+      view-timeline: --lp-words block;
+    }
+    .lp-words span {
+      animation: lp-word linear both;
+      animation-timeline: --lp-words;
+      animation-range: cover calc(6vh + var(--w) * 1vh) cover calc(14vh + var(--w) * 1vh);
+    }
+
+    /* Demo ticket: the stub tears away as the card arrives. */
+    .lp-ticket-shadow {
+      view-timeline: --lp-ticket block;
+    }
+    .lp-stub {
+      transform-origin: 0 100%;
+      animation: lp-tear linear both;
+      animation-timeline: --lp-ticket;
+      animation-range: cover 22vh cover 52vh;
+    }
+    .lp-stub .lp-barcode {
+      animation: lp-scan linear both;
+      animation-timeline: --lp-ticket;
+      animation-range: cover 22vh cover 52vh;
+    }
+
+    /* Footer: the name rises out of the page edge. */
+    .lp-signoff {
+      view-timeline: --lp-signoff block;
+    }
+    .lp-wordmark {
+      animation: lp-signoff linear both;
+      animation-timeline: --lp-signoff;
+      animation-range: entry 0% entry 100%;
+    }
+
+    @media (min-width: 1024px) {
+      /* Side by side: the copy eases up and lets go late, the event cards drift at two speeds,
+         and the second column of quotes passes the first. */
+      .lp-hero-copy {
+        animation: lp-copy-leave linear both;
+        animation-timeline: scroll(root);
+        animation-range: 35vh 95vh;
+      }
+      .lp-drift-slow {
+        animation: lp-drift linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0px 100vh;
+        --rise: -70px;
+      }
+      .lp-drift-fast {
+        animation: lp-drift linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0px 100vh;
+        --rise: -180px;
+      }
+      .lp-offset {
+        view-timeline: --lp-offset block;
+      }
+      .lp-offset > * {
+        animation: lp-offset linear both;
+        animation-timeline: --lp-offset;
+        animation-range: cover;
+      }
+    }
+  }
 }
-@keyframes lp-reveal {
-  from { opacity: 0; transform: translateY(48px) scale(0.985); }
-  to { opacity: 1; transform: none; }
+
+@keyframes lp-venue-leave {
+  to { transform: perspective(1100px) translateY(6%) rotateX(24deg) scale(1.14); opacity: 0.3; }
+}
+@keyframes lp-copy-leave {
+  to { transform: translateY(-56px); opacity: 0; }
+}
+/* translate: the venue script owns these cards' transform. */
+@keyframes lp-drift {
+  to { translate: 0 var(--rise); }
+}
+@keyframes lp-tape-turn {
+  from { rotate: -4deg; }
+  to { rotate: -0.6deg; }
+}
+@keyframes lp-device-face {
+  from { transform: perspective(1400px) rotateY(-30deg) rotateX(14deg) rotateZ(3deg) scale(0.9); }
+  to { transform: perspective(1400px) rotateY(-3deg) rotateX(2deg) rotateZ(0deg) scale(1.02); }
+}
+@keyframes lp-num-fill {
+  from { clip-path: inset(100% 0 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes lp-phone-face {
+  from { transform: perspective(900px) rotateX(22deg) scale(0.9); }
+  to { transform: none; }
+}
+@keyframes lp-word {
+  from { opacity: 0.18; }
+  to { opacity: 1; }
+}
+@keyframes lp-tear {
+  to { transform: translate(0, 12px) rotate(-2.5deg); }
+}
+@keyframes lp-scan {
+  from { transform: scaleY(0.25); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes lp-signoff {
+  from { translate: 0 75%; }
+  to { translate: 0 0; }
+}
+@keyframes lp-offset {
+  from { translate: 0 72px; }
+  to { translate: 0 -40px; }
+}
+@media (min-width: 768px) {
+  @keyframes lp-tear {
+    to { transform: translate(10px, 3px) rotate(3deg); }
+  }
 }

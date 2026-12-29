@@ -5,6 +5,8 @@ import { Armchair, ArrowRight, QrCode, Zap } from "lucide-react";
 import { formatPrice } from "@/lib/utils";
 import { imageUrl } from "@/lib/img";
 import { VenueScene } from "./landing/VenueScene";
+import { yearSuffix } from "./event/dateLabel";
+import { SampleBadge } from "./event/SampleBadge";
 
 type SpotlightEvent = {
   id: string;
@@ -14,6 +16,7 @@ type SpotlightEvent = {
   price: number;
   is_free: boolean;
   image_url: string | null;
+  is_sample?: boolean;
 };
 
 async function fetchSpotlight(): Promise<SpotlightEvent[]> {
@@ -73,7 +76,11 @@ function SpotlightCard({ event, className }: { event: SpotlightEvent; className?
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-primary">{dateFmt.format(new Date(event.date))}</p>
+        <p className="flex items-center gap-2 text-xs font-semibold text-primary"><span>
+            {dateFmt.format(new Date(event.date))}
+            {yearSuffix(new Date(event.date))}
+          </span>
+          {event.is_sample && <SampleBadge className="px-1.5 py-0 text-[10px] leading-4" />}</p>
         <p className="truncate font-display text-xl font-bold uppercase leading-tight text-foreground">
           {event.title}
         </p>
@@ -104,7 +111,7 @@ export function HeroSection() {
 
   return (
     // Pulled up under the floating header so the stage light reaches the top edge.
-    <section aria-labelledby="hero-title" className="relative isolate -mt-20 overflow-hidden pt-20">
+    <section aria-labelledby="hero-title" className="lp-hero relative isolate -mt-20 overflow-clip pt-20">
       {/* ── Lighting rig ─────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="lp-hero-glow absolute inset-0" />
@@ -116,9 +123,9 @@ export function HeroSection() {
       </div>
 
       <div className="container mx-auto max-w-7xl px-4">
-        <div className="grid items-center gap-y-4 pb-24 pt-8 lg:min-h-[calc(100svh-5rem)] lg:grid-cols-12 lg:gap-x-4 lg:pb-28 lg:pt-4">
+        <div className="grid grid-cols-1 items-center gap-y-4 pb-24 pt-8 lg:min-h-[calc(100svh-5rem)] lg:grid-cols-12 lg:gap-x-4 lg:pb-28 lg:pt-4">
           {/* ── Copy ─────────────────────────────────────────────── */}
-          <div className="relative z-20 flex flex-col gap-7 lg:col-span-5">
+          <div className="lp-hero-copy relative z-20 flex flex-col gap-7 lg:col-span-5">
             {/* Space is held for the pill before the spotlight loads, so its arrival doesn't push
                 the headline and venue down (it was the page's biggest layout shift). */}
             <div className="flex min-h-[2.25rem] items-center">
@@ -171,7 +178,7 @@ export function HeroSection() {
                 to="/demo"
                 className="inline-flex h-14 items-center justify-center rounded-full border border-border bg-card/70 px-7 text-base font-semibold text-foreground backdrop-blur-sm transition-colors duration-200 hover:border-foreground/30 hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
-                Try the seat map
+                Try a demo booking
               </Link>
             </div>
 
@@ -190,17 +197,19 @@ export function HeroSection() {
 
           {/* ── The venue ────────────────────────────────────────── */}
           <div className="lp-venue-scroll relative -mx-4 sm:mx-0 lg:col-span-7 lg:-mr-10 xl:-mr-20">
-            <VenueScene />
+            <div className="lp-venue-tip">
+              <VenueScene />
+            </div>
 
             {lead && (
-              <div className="lp-float absolute bottom-[4%] left-[-2%] hidden lg:block" style={{ "--depth": "-18px" } as Vars}>
+              <div className="lp-float lp-drift-slow absolute bottom-[4%] left-[-2%] hidden lg:block" style={{ "--depth": "-18px" } as Vars}>
                 <div className="lp-bob">
                   <SpotlightCard event={lead} className="w-72" />
                 </div>
               </div>
             )}
             {second && (
-              <div className="lp-float absolute right-[8%] top-[-2%] hidden lg:block" style={{ "--depth": "14px" } as Vars}>
+              <div className="lp-float lp-drift-fast absolute right-[8%] top-[-2%] hidden lg:block" style={{ "--depth": "14px" } as Vars}>
                 <div className="lp-bob" style={{ "--d": "-3s" } as Vars}>
                   <SpotlightCard event={second} className="w-64" />
                 </div>

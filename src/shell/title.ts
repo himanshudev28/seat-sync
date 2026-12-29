@@ -1,26 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { matchPath, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { HOME_TITLE, SITE_NAME, SITE_ORIGIN, headTags, routeMeta, routeName } from "../../shared/seo";
+import { useCurrentPageMeta } from "./meta";
 
-export const SITE_NAME = "SeatSync";
-/** The home page keeps the full marketing title. */
-export const HOME_TITLE = "SeatSync — Book Events You'll Love";
-
-/** Default title per route, used when the page doesn't set one with usePageTitle. First match wins. */
-const ROUTE_TITLES: [pattern: string, title: string][] = [
-  ["/events/:id", "Event"],
-  ["/events", "Events"],
-  ["/demo", "Try SeatSync"],
-  ["/auth/callback", "Signing in"],
-  ["/auth", "Sign in"],
-  ["/profile", "Profile"],
-  ["/admin/bookings", "Bookings · Admin"],
-  ["/admin-setup", "Admin setup"],
-  ["/admin", "Admin"],
-  ["/tickets", "My tickets"],
-  ["/generate-ticket/:id", "Your ticket"],
-  ["/scan", "Scan tickets"],
-  ["/validate/:bookingId", "Validate ticket"],
-];
+export { HOME_TITLE, SITE_NAME };
 
 /** `["Coldplay Live", "Seats"]` → "Coldplay Live · Seats · SeatSync"; nothing → the home title. */
 export function formatTitle(parts: readonly (string | null | undefined)[]): string {
@@ -28,11 +11,7 @@ export function formatTitle(parts: readonly (string | null | undefined)[]): stri
   return kept.length ? [...kept, SITE_NAME].join(" · ") : HOME_TITLE;
 }
 
-export function routeTitle(pathname: string): string | undefined {
-  if (pathname === "/") return undefined;
-  const hit = ROUTE_TITLES.find(([pattern]) => matchPath(pattern, pathname));
-  return hit ? hit[1] : "Page not found";
-}
+export const routeTitle = routeName;
 
 // Title parts set by the current page; null when the page sets none (the route default applies).
 let pageParts: string[] | null = null;
@@ -49,23 +28,54 @@ function subscribe(l: () => void) {
 /**
  * Sets the document title for the current page, e.g. `usePageTitle(event?.title)`. Empty parts are
  * skipped, so it's safe to call before data has loaded. Pages that don't call it get their route's
- * default from ROUTE_TITLES.
+ * default. A page that also calls usePageMeta with a value gets that title instead.
  */
 export function usePageTitle(...parts: (string | null | undefined)[]): void {
   const key = parts.filter(Boolean).join("\u0000");
   useEffect(() => {
-    setPageParts(key ? key.split("\u0000") : []);
+    setPageParts(key ? key.split("\u0000") : null);
     return () => setPageParts(null);
   }, [key]);
 }
 
-/** Keeps `document.title` in sync. Rendered once, inside the router. */
+const MANAGED =
+  'meta[name="description"], meta[name="robots"], link[rel="canonical"], meta[property^="og:"], meta[name^="twitter:"], script[data-seo]';
+
+// True until the client first rewrites the head.
+let serverHead = true;
+
+/**
+ * The server renders an event's own head (api/seo.ts). Keep it while that event is still loading,
+ * instead of flashing the generic one over it.
+ */
+function keepServerHead(path: string): boolean {
+  if (!serverHead || !/^\/events\/[^/]+$/.test(path)) return false;
+  const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute("href");
+  return canonical !== `${SITE_ORIGIN}/`;
+}
+
+/** Keeps `document.title` and the head tags in sync. Rendered once, inside the router. */
 export function DocumentTitle(): null {
   const parts = useSyncExternalStore(subscribe, () => pageParts);
+  const meta = useCurrentPageMeta();
   const { pathname } = useLocation();
-  const title = formatTitle(parts ?? [routeTitle(pathname)]);
+
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    if (!meta && keepServerHead(pathname)) {
+      if (parts) document.title = formatTitle(parts);
+      return;
+    }
+    serverHead = false;
+    const current = meta ?? routeMeta(pathname);
+    document.title = meta ? meta.title : parts ? formatTitle(parts) : current.title;
+    document.head.querySelectorAll(MANAGED).forEach((el) => el.remove());
+    for (const { tag, attrs, text } of headTags(current)) {
+      if (tag === "title") continue;
+      const el = document.createElement(tag);
+      for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+      if (text) el.textContent = text;
+      document.head.appendChild(el);
+    }
+  }, [meta, parts, pathname]);
   return null;
 }

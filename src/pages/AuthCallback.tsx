@@ -34,7 +34,11 @@ export default function AuthCallback() {
 
     const oauthError = new URLSearchParams(window.location.search).get("error");
     if (oauthError) {
-      fail(OAUTH_ERRORS[oauthError] ?? `Google login failed: ${oauthError}`);
+      // Only our own codes have their own text; anything else in the address is never shown.
+      // (hasOwnProperty: "?error=toString" must not pick up Object's own members.)
+      fail(Object.prototype.hasOwnProperty.call(OAUTH_ERRORS, oauthError)
+        ? OAUTH_ERRORS[oauthError]
+        : "Sign-in didn't complete. Please try again.");
       return;
     }
 

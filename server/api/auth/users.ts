@@ -6,6 +6,7 @@ import { setCorsHeaders } from '../_utils/cors.js';
 import { requireAdmin } from '../_utils/auth.js';
 import { handleApiError } from '../_utils/http.js';
 import { clampInt } from '../_utils/validate.js';
+import { userSearchFilter } from '../bookings/_search.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   setCorsHeaders(res, req);
@@ -20,14 +21,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const pageNum = clampInt(page, 1, 1, 100000);
     const limitNum = clampInt(limit, 50, 1, 100);
     const skip = (pageNum - 1) * limitNum;
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const filter = q ? userSearchFilter(q) : {};
 
-    const [users, bookingCounts, total] = await Promise.all([
-      User.find({}).select('-password -token_version').sort({ created_at: -1, _id: 1 }).skip(skip).limit(limitNum).lean(),
-      Booking.aggregate([
-        { $match: { status: { $in: ['confirmed', 'pending'] } } },
-        { $group: { _id: '$user_id', count: { $sum: 1 } } },
-      ]),
-      User.countDocuments({}),
+    const [users, total] = await Promise.all([
+      User.find(filter).select('-password -token_version').sort({ created_at: -1, _id: 1 }).skip(skip).limit(limitNum).lean(),
+      User.countDocuments(filter),
+    ]);
+    // Counted for the users on this page only.
+    const bookingCounts = await Booking.aggregate([
+      { $match: { user_id: { $in: users.map((u) => u._id) }, status: { $in: ['confirmed', 'pending'] } } },
+      { $group: { _id: '$user_id', count: { $sum: 1 } } },
     ]);
 
     const countMap = new Map((bookingCounts as Array<{ _id: unknown; count: number }>).map((b) => [String(b._id), b.count]));

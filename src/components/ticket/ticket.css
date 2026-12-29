@@ -401,6 +401,32 @@
   }
 }
 
+/* Sample tickets (/demo): a stamp in the flow, never over the QR or the text. */
+.tk-demo {
+  align-self: flex-start;
+  max-width: 100%;
+  border: 2px dashed currentColor;
+  border-radius: 8px;
+  padding: 4px 10px 3px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--tk-coral, #ff7a6b);
+}
+.tk-demo[data-paper] {
+  align-self: center;
+  color: #b42318;
+  letter-spacing: 0.04em;
+}
+/* The stacked (phone) stub is fixed-height: make room for the stamp. */
+@container (max-width: 699px) {
+  .tk-scene[data-demo] .tk-face {
+    --tk-stub-h: calc(var(--tk-qr) + 164px);
+  }
+}
+
 /* Cancelled / refunded: stamped across the main part. */
 .tk-void {
   position: absolute;

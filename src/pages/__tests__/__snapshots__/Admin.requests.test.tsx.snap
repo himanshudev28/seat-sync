@@ -1,0 +1,178 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`admin requests > booking status, check-in and search > check in 1`] = `
+[
+  "PATCH /api/admin/checkin {"bookingId":"aaaaaaaabbbbbbbbcccccccc","checked_in":true}",
+]
+`;
+
+exports[`admin requests > booking status, check-in and search > search 1`] = `
+[
+  "GET /api/bookings/admin?page=1&q=zzz",
+]
+`;
+
+exports[`admin requests > booking status, check-in and search > status 1`] = `
+[
+  "PATCH /api/bookings/status {"bookingId":"aaaaaaaabbbbbbbbcccccccc","status":"cancelled"}",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > create event 1`] = `
+[
+  "POST /api/events {"title":"New Show","description":"About it","date":"2027-05-01T13:30:00.000Z","location":"Delhi","price":150,"category":"Comedy","image_url":null,"is_published":false,"created_by":"u1","is_free":false,"max_seats_per_user":10,"ticket_settings":{"issuer":"INVERTIS UNIVERSITY","show_holder":true,"show_student_id":true,"show_course":true,"student_id_label":"Student ID","course_label":"Course","note":null}}",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > delete, duplicate, reset and close bookings > close bookings 1`] = `
+[
+  "PATCH /api/admin/event-control {"eventId":"e2","action":"toggle_bookings"}",
+]
+`;
+
+exports[`admin requests > delete, duplicate, reset and close bookings > delete 1`] = `
+[
+  "DELETE /api/events/e2",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > delete, duplicate, reset and close bookings > duplicate 1`] = `
+[
+  "POST /api/events {"description":"d","location":"Pune","is_published":false,"is_bookings_open":true,"is_free":false,"category":"","title":"Full Night (Copy)","date":"<in a week>","price":300,"total_seats":3,"sold_seats":1,"seat_rows":3,"seat_columns":5,"banned_users":["u2"],"is_featured":false,"is_spotlight":false,"created_by":"u1"}",
+  "GET /api/events?fresh=true&include=past",
+]
+`;
+
+exports[`admin requests > delete, duplicate, reset and close bookings > export bookings 1`] = `
+[
+  "GET /api/bookings/export?eventId=e2",
+]
+`;
+
+exports[`admin requests > delete, duplicate, reset and close bookings > reset 1`] = `
+[
+  "POST /api/seats/reset {"eventId":"e2"}",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > edit event 1`] = `
+[
+  "PUT /api/events/e2 {"title":"Fuller Night","description":"d","date":"2027-03-12T13:30:00.000Z","location":"Pune","price":300,"category":"Music","image_url":null,"is_published":true,"created_by":"u1","is_free":false,"max_seats_per_user":10,"ticket_settings":{"issuer":"INVERTIS UNIVERSITY","show_holder":true,"show_student_id":true,"show_course":true,"student_id_label":"Student ID","course_label":"Course","note":null}}",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > first load 1`] = `
+[
+  "GET /api/admin/stats",
+  "GET /api/auth/users?page=1",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/events?fresh=true&include=past",
+]
+`;
+
+exports[`admin requests > generates seats directly for a new layout and asks before replacing one > new 1`] = `
+[
+  "POST /api/seats/generate {"eventId":"e1","seatPrice":"200","customLayout":true,"rows":["A","B","C"],"seatsPerRow":15,"numberOfRows":15,"numberOfColumns":16}",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > generates seats directly for a new layout and asks before replacing one > replace 1`] = `
+[
+  "POST /api/seats/generate {"eventId":"e2","seatPrice":"300","customLayout":true,"rows":["A","B","C"],"seatsPerRow":15,"numberOfRows":3,"numberOfColumns":5}",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > homepage switches 1`] = `
+[
+  "PATCH /api/admin/event-control {"eventId":"e1","action":"toggle_featured"}",
+]
+`;
+
+exports[`admin requests > role, ban, unban, export and refresh users > ban 1`] = `
+[
+  "PATCH /api/admin/event-control {"eventId":"e1","action":"ban_user","userId":"u2"}",
+  "GET /api/events?fresh=true&include=past",
+]
+`;
+
+exports[`admin requests > role, ban, unban, export and refresh users > export 1`] = `
+[
+  "GET /api/admin/export-users",
+]
+`;
+
+exports[`admin requests > role, ban, unban, export and refresh users > refresh 1`] = `
+[
+  "GET /api/auth/users?page=1",
+]
+`;
+
+exports[`admin requests > role, ban, unban, export and refresh users > role 1`] = `
+[
+  "PATCH /api/auth/update-role {"userId":"u2","is_admin":true}",
+  "GET /api/auth/users?page=1",
+]
+`;
+
+exports[`admin requests > role, ban, unban, export and refresh users > unban 1`] = `
+[
+  "PATCH /api/admin/event-control {"eventId":"e2","action":"unban_user","userId":"u2"}",
+  "GET /api/events?fresh=true&include=past",
+]
+`;
+
+exports[`admin requests > seat control: mark, reset and book > block 1`] = `
+[
+  "PATCH /api/admin/seat-type {"seatIds":["s1"],"seat_type":"blocked"}",
+  "GET /api/seats?eventId=e2",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > seat control: mark, reset and book > book 1`] = `
+[
+  "POST /api/admin/booking {"eventId":"e2","seatIds":["s1"],"booking_note":"Admin VIP/manual booking"}",
+  "GET /api/seats?eventId=e2",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > seat control: mark, reset and book > reset 1`] = `
+[
+  "PATCH /api/admin/seat-type {"seatIds":["s1"],"forceStatus":"available"}",
+  "GET /api/seats?eventId=e2",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;
+
+exports[`admin requests > seat control: mark, reset and book > standard 1`] = `
+[
+  "PATCH /api/admin/seat-type {"seatIds":["s1"],"seat_type":"standard"}",
+  "GET /api/seats?eventId=e2",
+  "GET /api/bookings/admin?page=1",
+  "GET /api/events?fresh=true&include=past",
+  "GET /api/admin/stats",
+]
+`;

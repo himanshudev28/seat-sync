@@ -95,15 +95,35 @@ function seatTypeBadge(type: string) {
 }
 
 function fmt(date: string) {
-  return new Date(date).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  return new Date(date).toLocaleDateString("en-IN", { year: "numeric", month: "short", day: "numeric" });
 }
 function fmtTime(date: string) {
-  return new Date(date).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  return new Date(date).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
 }
 
-function authHeader() {
-  return {};
+/** fetch + JSON with a readable message when it fails, including a non-JSON error page. */
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, headers: { "Content-Type": "application/json" } });
+  } catch (err) {
+    if ((err as Error).name === "AbortError") throw err;
+    throw new Error("Could not reach the server. Check your connection and try again.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body) throw new Error(body?.error || `The request failed (${res.status}). Please try again.`);
+  return body as T;
 }
+
+const STATUSES = ["confirmed", "pending", "cancelled", "refunded", "checked-in"] as const;
+const STATUS_LABEL: Record<string, string> = {
+  confirmed: "Confirmed", pending: "Pending", cancelled: "Cancelled", refunded: "Refunded", "checked-in": "Checked-in",
+};
+/** Cancelling or refunding frees the seats; the server refuses to restore such a booking. */
+const releasesSeats = (status: string) => status === "cancelled" || status === "refunded";
+/** Mirrors the server: "checked-in" needs a confirmed booking (again is fine), released seats stay released. */
+const canChange = (b: Booking, to: string) =>
+  to === "checked-in" ? b.status === "confirmed" : b.status !== to && (!releasesSeats(b.status) || releasesSeats(to));
 
 // ── CSV export ─────────────────────────────────────────────────────────────────
 
@@ -131,7 +151,8 @@ function exportCSV(bookings: Booking[]) {
       b.total_price.toFixed(2),
       b.status,
       b.checked_in ? "Yes" : "No",
-      fmt(b.created_at),
+      // The date keeps the format this file has always had.
+      new Date(b.created_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }),
     ]),
   ];
   const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
@@ -139,6 +160,8 @@ function exportCSV(bookings: Booking[]) {
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   a.download = `bookings-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
+  // Not at once: some browsers read the blob after click() returns.
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 // ── main component ─────────────────────────────────────────────────────────────
@@ -151,6 +174,8 @@ export default function AdminBookings() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [pagination, setPagination] = useState<Pagination>({ total: 0, page: 1, limit: 20, totalPages: 1 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   // Filters
@@ -177,71 +202,78 @@ export default function AdminBookings() {
   // Dialogs
   const [selected, setSelected] = useState<Booking | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Booking | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<{ booking: Booking; status: string } | null>(null);
+  const [confirmError, setConfirmError] = useState("");
+  const request = useRef<AbortController | null>(null);
 
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Admin-only: <RequireAdmin> (App.tsx) guards this route, so no page-level redirect here.
 
+  const filterParams = useCallback((page: number, limit: number) => {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (search.trim()) params.set("search", search.trim());
+    if (filterStatus !== "all") params.set("status", filterStatus);
+    if (filterCheckedIn !== "all") params.set("checked_in", filterCheckedIn);
+    if (filterDateFrom) params.set("dateFrom", filterDateFrom);
+    if (filterDateTo) params.set("dateTo", filterDateTo);
+    if (filterDateFrom || filterDateTo) params.set("tz", tzOffset());
+    if (filterEventId) params.set("eventId", filterEventId);
+    return params;
+  }, [search, filterStatus, filterCheckedIn, filterDateFrom, filterDateTo, filterEventId]);
+
+  type Listing = { data: Booking[]; pagination: Pagination };
+
   // ── export: every page of the current filters, not just the visible one ──
   const handleExport = useCallback(async () => {
     const MAX_ROWS = 5000;
-    setLoading(true);
+    setExporting(true);
     try {
       const all: Booking[] = [];
+      let total = 0;
       for (let page = 1; all.length < MAX_ROWS; page++) {
-        const params = new URLSearchParams({ page: String(page), limit: "100" });
-        if (search.trim()) params.set("search", search.trim());
-        if (filterStatus !== "all") params.set("status", filterStatus);
-        if (filterCheckedIn !== "all") params.set("checked_in", filterCheckedIn);
-        if (filterDateFrom) params.set("dateFrom", filterDateFrom);
-        if (filterDateTo) params.set("dateTo", filterDateTo);
-        if (filterDateFrom || filterDateTo) params.set("tz", tzOffset());
-        if (filterEventId) params.set("eventId", filterEventId);
-        const res = await fetch(`/api/admin/bookings-manage?${params}`, {
-          headers: { "Content-Type": "application/json", ...authHeader() },
-        });
-        if (!res.ok) throw new Error((await res.json()).error || "Export failed");
-        const json = await res.json();
+        const json = await api<Listing>(`/api/admin/bookings-manage?${filterParams(page, 100)}`);
         all.push(...json.data);
+        total = json.pagination.total;
         if (page >= json.pagination.totalPages) break;
       }
       exportCSV(all.slice(0, MAX_ROWS));
-      if (all.length >= MAX_ROWS) {
+      if (total > MAX_ROWS) {
         toast({ title: "Export truncated", description: `Only the first ${MAX_ROWS} bookings were exported. Narrow the filters for the rest.` });
       }
     } catch (err: unknown) {
-      toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
+      toast({ title: "Export failed", description: (err as Error).message, variant: "destructive" });
     } finally {
-      setLoading(false);
+      setExporting(false);
     }
-  }, [search, filterStatus, filterCheckedIn, filterDateFrom, filterDateTo, filterEventId]);
+  }, [filterParams]);
 
   // ── fetch ──────────────────────────────────────────────────────────────────
   const fetchBookings = useCallback(async (page = 1) => {
+    // Only the latest request may write: a slow earlier one must not overwrite newer results.
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
+    setLoadError("");
     try {
-      const params = new URLSearchParams({ page: String(page), limit: "20" });
-      if (search.trim()) params.set("search", search.trim());
-      if (filterStatus !== "all") params.set("status", filterStatus);
-      if (filterCheckedIn !== "all") params.set("checked_in", filterCheckedIn);
-      if (filterDateFrom) params.set("dateFrom", filterDateFrom);
-      if (filterDateTo) params.set("dateTo", filterDateTo);
-      if (filterDateFrom || filterDateTo) params.set("tz", tzOffset());
-      if (filterEventId) params.set("eventId", filterEventId);
-
-      const res = await fetch(`/api/admin/bookings-manage?${params}`, {
-        headers: { "Content-Type": "application/json", ...authHeader() },
-      });
-      if (!res.ok) throw new Error((await res.json()).error || "Failed to fetch");
-      const json = await res.json();
+      let json = await api<Listing>(`/api/admin/bookings-manage?${filterParams(page, 20)}`, { signal: controller.signal });
+      // The page can be gone after deleting its last booking.
+      if (!json.data.length && page > 1 && json.pagination.totalPages >= 1) {
+        json = await api<Listing>(`/api/admin/bookings-manage?${filterParams(json.pagination.totalPages, 20)}`, { signal: controller.signal });
+      }
+      if (controller.signal.aborted) return;
       setBookings(json.data);
       setPagination(json.pagination);
     } catch (err: unknown) {
-      toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
+      if (controller.signal.aborted) return;
+      setLoadError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (request.current === controller) setLoading(false);
     }
-  }, [search, filterStatus, filterCheckedIn, filterDateFrom, filterDateTo, filterEventId]);
+  }, [filterParams]);
+
+  useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
     if (searchTimeout.current) clearTimeout(searchTimeout.current);
@@ -249,63 +281,74 @@ export default function AdminBookings() {
     return () => { if (searchTimeout.current) clearTimeout(searchTimeout.current); };
   }, [fetchBookings]);
 
-  // ── update status ──────────────────────────────────────────────────────────
-  const updateStatus = async (id: string, status: string) => {
-    setActionLoading(id);
+  // ── update status / check-in ───────────────────────────────────────────────
+  /** Returns the server's message when it fails, "" when it worked. */
+  const patch = async (booking: Booking, change: { status?: string; checked_in?: boolean }, done: string) => {
+    setActionLoading(booking.id);
     try {
-      const res = await fetch("/api/admin/bookings-manage", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeader() },
-        body: JSON.stringify({ id, status }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error);
-      toast({ title: "Status updated" });
+      const { booking: saved } = await api<{ booking: { status: Booking["status"]; checked_in: boolean; checked_in_at: string | null } }>(
+        "/api/admin/bookings-manage",
+        { method: "PATCH", body: JSON.stringify({ id: booking.id, ...change }) },
+      );
+      toast({ title: done });
+      // Show what was stored ("checked-in" sets a flag, not the status).
+      setSelected((b) => b && b.id === booking.id
+        ? {
+            ...b, status: saved.status, checked_in: saved.checked_in, checked_in_at: saved.checked_in_at,
+            ...(releasesSeats(saved.status) ? { seats: [], seat_count: 0 } : {}),
+          }
+        : b);
       fetchBookings(pagination.page);
-      if (selected?.id === id) setSelected((b) => b ? { ...b, status: status as Booking["status"] } : b);
+      return "";
     } catch (err: unknown) {
-      toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
+      const message = (err as Error).message;
+      toast({ title: "Not changed", description: message, variant: "destructive" });
+      return message;
     } finally {
       setActionLoading(null);
     }
   };
 
-  // ── toggle check-in ────────────────────────────────────────────────────────
-  const toggleCheckin = async (booking: Booking) => {
-    setActionLoading(booking.id);
-    try {
-      const res = await fetch("/api/admin/bookings-manage", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...authHeader() },
-        body: JSON.stringify({ id: booking.id, checked_in: !booking.checked_in }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error);
-      toast({ title: booking.checked_in ? "Check-in removed" : "Checked in!" });
-      fetchBookings(pagination.page);
-    } catch (err: unknown) {
-      toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
-    } finally {
-      setActionLoading(null);
+  const updateStatus = (booking: Booking, status: string) => {
+    if (releasesSeats(status) && !releasesSeats(booking.status)) {
+      setConfirmError("");
+      // After this key press: opened during it, the same Enter would press the dialog's "Keep booking".
+      setTimeout(() => setReleaseTarget({ booking, status }), 0);
+      return;
     }
+    patch(booking, { status }, "Status updated");
+  };
+
+  const toggleCheckin = (booking: Booking) =>
+    patch(booking, { checked_in: !booking.checked_in }, booking.checked_in ? "Check-in removed" : "Checked in");
+
+  const confirmRelease = async () => {
+    if (!releaseTarget) return;
+    setConfirmError("");
+    const failed = await patch(releaseTarget.booking, { status: releaseTarget.status }, "Status updated");
+    if (failed) setConfirmError(failed);
+    else setReleaseTarget(null);
   };
 
   // ── delete ─────────────────────────────────────────────────────────────────
   const deleteBooking = async (id: string) => {
     setActionLoading(id);
+    setConfirmError("");
     try {
-      const res = await fetch("/api/admin/bookings-manage", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json", ...authHeader() },
-        body: JSON.stringify({ id }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error);
+      await api("/api/admin/bookings-manage", { method: "DELETE", body: JSON.stringify({ id }) });
       toast({ title: "Booking deleted" });
       setDeleteTarget(null);
       fetchBookings(pagination.page);
     } catch (err: unknown) {
-      toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
+      setConfirmError((err as Error).message);
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const askDelete = (booking: Booking) => {
+    setConfirmError("");
+    setDeleteTarget(booking);
   };
 
   const activeFilterCount = [
@@ -326,30 +369,50 @@ export default function AdminBookings() {
   };
 
   // ── render ─────────────────────────────────────────────────────────────────
+  const statusSelect = (b: Booking, width: string) => (
+    <Select value={b.status} onValueChange={(v) => updateStatus(b, v)} disabled={actionLoading === b.id}>
+      <SelectTrigger
+        className={`h-9 border-0 bg-transparent px-1 text-xs ${width}`}
+        aria-label={`Status of ${b.user?.name ?? "guest"}'s booking: ${STATUS_LABEL[b.status] ?? b.status}`}
+      >
+        <SelectValue>{statusBadge(b.status)}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {STATUSES.map((s) => (
+          <SelectItem key={s} value={s} disabled={s !== b.status && !canChange(b, s)}>{STATUS_LABEL[s]}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header bar */}
-      <div className="border-b bg-card/50 backdrop-blur px-4 md:px-6 py-3 md:py-4 flex flex-wrap items-center gap-2 md:gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate("/admin")} className="shrink-0" aria-label="Back to admin dashboard">
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div className="flex-1 min-w-0">
-          <h1 className="font-display text-section">Booking Management</h1>
-          <p className="text-xs text-muted-foreground truncate">
-            {filterEventId ? `Filtered by event — ${pagination.total} booking(s)` : `${pagination.total} total bookings`}
+    <div className="container mx-auto max-w-7xl px-4 py-8">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <Button variant="ghost" size="sm" onClick={() => navigate("/admin")} className="-ml-3 mb-3 gap-2 text-muted-foreground">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Admin dashboard
+          </Button>
+          <h1 className="font-display text-[clamp(2.75rem,6vw,4.25rem)] font-extrabold uppercase leading-[0.85]">
+            All <span className="text-primary">bookings</span>
+          </h1>
+          <p className="mt-3 text-muted-foreground" aria-live="polite">
+            {loading ? "Loading bookings…" : loadError ? "Bookings could not be loaded." :
+              `${pagination.total} ${pagination.total === 1 ? "booking" : "bookings"}${search.trim() || activeFilterCount > 0 ? " match" : " in total"}.`}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto mt-2 sm:mt-0">
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={!bookings.length || loading} className="flex-1 sm:flex-none">
-            <Download className="h-4 w-4 mr-2" /> <span className="hidden sm:inline">Export CSV</span><span className="sm:hidden">Export</span>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={handleExport} disabled={!bookings.length || loading || exporting} className="gap-2">
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? "Exporting…" : "Export CSV"}
           </Button>
           <Button variant="outline" size="icon" onClick={() => fetchBookings(pagination.page)} aria-label="Refresh bookings">
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      <div className="max-w-[1400px] mx-auto px-4 py-6 space-y-4">
+      <div className="space-y-4">
 
         {/* Event filter banner */}
         {filterEventId && (
@@ -358,7 +421,9 @@ export default function AdminBookings() {
             <span className="text-xs md:text-sm flex-1 min-w-0 truncate">
               <span className="md:hidden">Event: </span>
               <span className="hidden md:inline">Showing bookings for event: </span>
-              <span className="font-semibold text-foreground">{filterEventTitle || filterEventId}</span>
+              <span className="font-semibold text-foreground">
+                {(filterEventTitle !== filterEventId && filterEventTitle) || bookings[0]?.event?.title || "selected event"}
+              </span>
             </span>
             <button
               onClick={() => { setFilterEventId(""); setFilterEventTitle(""); }}
@@ -377,7 +442,7 @@ export default function AdminBookings() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               aria-label="Search bookings"
-              placeholder="Search by user name, email, event or booking ID…"
+              placeholder="Name, email, event or booking ID"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9"
@@ -402,7 +467,7 @@ export default function AdminBookings() {
             aria-expanded={showFilters}
           >
             <Filter className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Filters</span>
+            Filters
             {activeFilterCount > 0 && (
               <span className="ml-1 rounded-full bg-primary text-primary-foreground w-5 h-5 flex items-center justify-center text-xs">
                 {activeFilterCount}
@@ -510,6 +575,13 @@ export default function AdminBookings() {
                 </div>
               ))}
             </div>
+          ) : loadError ? (
+            <div role="alert" className="px-4 py-16 text-center">
+              <XCircle className="mx-auto mb-3 h-10 w-10 text-destructive" aria-hidden="true" />
+              <p className="font-medium">Couldn't load bookings</p>
+              <p className="mt-1 text-sm text-muted-foreground">{loadError}</p>
+              <Button variant="outline" className="mt-4" onClick={() => fetchBookings(pagination.page)}>Try again</Button>
+            </div>
           ) : bookings.length === 0 ? (
             <div className="py-20 text-center">
               <Ticket className="h-10 w-10 mx-auto text-muted-foreground/40 mb-3" />
@@ -537,22 +609,7 @@ export default function AdminBookings() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <Select
-                        value={b.status}
-                        onValueChange={(v) => updateStatus(b.id, v)}
-                        disabled={actionLoading === b.id}
-                      >
-                        <SelectTrigger className="h-7 text-xs w-auto min-w-[90px] border-0 bg-transparent p-0 focus:ring-0">
-                          <SelectValue>{statusBadge(b.status)}</SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="confirmed">Confirmed</SelectItem>
-                          <SelectItem value="pending">Pending</SelectItem>
-                          <SelectItem value="cancelled">Cancelled</SelectItem>
-                          <SelectItem value="refunded">Refunded</SelectItem>
-                          <SelectItem value="checked-in">Checked-in</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      {statusSelect(b, "min-w-[90px] w-auto")}
                     </div>
                   </div>
 
@@ -601,22 +658,7 @@ export default function AdminBookings() {
 
                   {/* Status dropdown - desktop only */}
                   <div className="hidden md:flex justify-center">
-                    <Select
-                      value={b.status}
-                      onValueChange={(v) => updateStatus(b.id, v)}
-                      disabled={actionLoading === b.id}
-                    >
-                      <SelectTrigger className="h-7 text-xs w-[108px] border-0 bg-transparent p-0 focus:ring-0">
-                        <SelectValue>{statusBadge(b.status)}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="confirmed">Confirmed</SelectItem>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="cancelled">Cancelled</SelectItem>
-                        <SelectItem value="refunded">Refunded</SelectItem>
-                        <SelectItem value="checked-in">Checked-in</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    {statusSelect(b, "w-[108px]")}
                   </div>
 
                   {/* Check-in toggle */}
@@ -625,7 +667,7 @@ export default function AdminBookings() {
                     <button
                       type="button"
                       onClick={() => toggleCheckin(b)}
-                      disabled={actionLoading === b.id}
+                      disabled={actionLoading === b.id || (!b.checked_in && b.status !== "confirmed")}
                       // The name carries the current state in the same words as the visible text (WCAG 2.5.3); the
                       // title says what activating it does.
                       aria-label={`${b.checked_in ? "Checked" : "Not checked"} in: ${b.user?.name ?? b.user?.email ?? "guest"}`}
@@ -653,7 +695,7 @@ export default function AdminBookings() {
                       variant="ghost"
                       size="icon"
                       className="h-9 w-9 md:h-7 md:w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => setDeleteTarget(b)}
+                      onClick={() => askDelete(b)}
                       aria-label="Delete booking"
                       disabled={actionLoading === b.id}
                     >
@@ -667,7 +709,7 @@ export default function AdminBookings() {
         </div>
 
         {/* Pagination */}
-        {pagination.totalPages > 1 && (
+        {!loadError && pagination.totalPages > 1 && (
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span>
               Showing {(pagination.page - 1) * pagination.limit + 1}–
@@ -821,28 +863,32 @@ export default function AdminBookings() {
               <div className="rounded-xl border p-4">
                 <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Update Status</h4>
                 <div className="flex flex-wrap gap-2">
-                  {(["confirmed", "pending", "cancelled", "refunded", "checked-in"] as const).map((s) => (
-                    <Button
-                      key={s}
-                      size="sm"
-                      variant={selected.status === s ? "default" : "outline"}
-                      className="text-xs h-7"
-                      disabled={selected.status === s || actionLoading === selected.id}
-                      onClick={() => updateStatus(selected.id, s)}
-                    >
-                      {s}
-                    </Button>
-                  ))}
+                  {STATUSES.map((s) => {
+                    const current = s === "checked-in" ? selected.checked_in : selected.status === s;
+                    return (
+                      <Button
+                        key={s}
+                        size="sm"
+                        variant={current ? "default" : "outline"}
+                        aria-pressed={current}
+                        className="h-9 text-xs"
+                        disabled={!canChange(selected, s) || actionLoading === selected.id}
+                        onClick={() => updateStatus(selected, s)}
+                      >
+                        {STATUS_LABEL[s]}
+                      </Button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button
               variant="destructive"
               size="sm"
-              onClick={() => { setDeleteTarget(selected); setSelected(null); }}
+              onClick={() => { if (selected) askDelete(selected); setSelected(null); }}
             >
               <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete Booking
             </Button>
@@ -862,13 +908,43 @@ export default function AdminBookings() {
               {" "}and release their seats. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {confirmError && <p role="alert" className="text-sm text-destructive">{confirmError}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => deleteTarget && deleteBooking(deleteTarget.id)}
+              disabled={actionLoading === deleteTarget?.id}
+              onClick={(e) => { e.preventDefault(); if (deleteTarget) deleteBooking(deleteTarget.id); }}
             >
-              Delete
+              {actionLoading === deleteTarget?.id ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* ── Cancel / refund confirmation ───────────────────────────────────────── */}
+      <AlertDialog open={!!releaseTarget} onOpenChange={(o) => { if (!o) setReleaseTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {releaseTarget?.status === "refunded" ? "Mark this booking refunded?" : "Cancel this booking?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              The seats of{" "}
+              <span className="font-semibold text-foreground">{releaseTarget?.booking.user?.name ?? "this user"}</span>
+              {" "}go back on sale and the ticket stops working. The booking cannot be restored.
+              {releaseTarget?.status === "refunded" && " No money is moved; refund the customer separately."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {confirmError && <p role="alert" className="text-sm text-destructive">{confirmError}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep booking</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={actionLoading === releaseTarget?.booking.id}
+              onClick={(e) => { e.preventDefault(); confirmRelease(); }}
+            >
+              {releaseTarget?.status === "refunded" ? "Mark refunded" : "Cancel booking"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

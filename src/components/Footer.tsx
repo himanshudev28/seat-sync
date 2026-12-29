@@ -127,7 +127,7 @@ export function Footer() {
       </div>
 
       {/* Sign-off: the name as a giant marquee letter set, cropped by the page edge. */}
-      <div aria-hidden="true" className="pointer-events-none select-none overflow-hidden">
+      <div aria-hidden="true" className="lp-signoff pointer-events-none select-none overflow-hidden">
         <p className="lp-wordmark translate-y-[14%] whitespace-nowrap text-center font-display font-extrabold uppercase">
           SeatSync<span className="text-primary/70">.</span>
         </p>

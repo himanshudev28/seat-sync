@@ -204,6 +204,14 @@ npm run build
 
 ---
 
+### Search and sharing
+
+Each public page has its own title, description, canonical URL and social card (`shared/seo.ts`). The build writes static heads for `/`, `/events` and `/demo`; `api/seo.ts` adds them for `/events/:id` and serves `/sitemap.xml`. A new route in `src/App.tsx` needs a matching rewrite in `vercel.json` (a test checks this), or it returns a 404 on a direct visit.
+
+### Sample events
+
+`server/sampleEvents.json` holds 16 fictional events and movies dated 2027 to 2028, marked `is_sample`. The local seed includes them. For a deployed database use `bash docs/live-db/4-sample-events.sh` (dry run by default; `--apply` backs up first; `--undo` removes them).
+
 </details>
 
 <details>

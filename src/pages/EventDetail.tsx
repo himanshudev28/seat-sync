@@ -1,4 +1,5 @@
-import { usePageTitle } from "@/shell";
+import { revealRef } from "@/hooks/useReveal";
+import { usePageTitle, usePageMeta, eventMeta } from "@/shell";
 
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link, useLocation } from "react-router-dom";
@@ -6,16 +7,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/providers/AuthProvider";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import SeatSelection from "@/components/SeatSelection";
+import { EventHeader } from "@/components/event/EventHeader";
+import { BookingSummary, MobileBookingBar } from "@/components/event/BookingSummary";
 
 import { formatPrice } from "@/lib/utils";
-import { imageUrl } from "@/lib/img";
-import { ZoomIn, ZoomOut, RotateCcw, ArrowLeft, Calendar, MapPin, SearchX } from "lucide-react";
+import { ZoomIn, ZoomOut, RotateCcw, ArrowLeft, SearchX } from "lucide-react";
 
 type Event = {
   id: string;
@@ -28,6 +29,7 @@ type Event = {
   image_url: string | null;
   is_free: boolean;
   is_published?: boolean;
+  is_sample?: boolean;
   max_seats_per_user: number;
 };
 
@@ -83,6 +85,7 @@ export default function EventDetail() {
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 3,
   });
   usePageTitle(event?.title);
+  usePageMeta(event ? eventMeta(event) : null);
 
   const { data: userBookings = 0 } = useQuery({
     queryKey: ["user-bookings", user?.id, id],
@@ -105,18 +108,6 @@ export default function EventDetail() {
     if (now - lastBookingAttempt.current < 500) return;
     lastBookingAttempt.current = now;
     handleBooking();
-  };
-
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
   };
 
   const handleBooking = async () => {
@@ -280,16 +271,6 @@ export default function EventDetail() {
   // "Tickets from" = the cheapest seat on the map (prices vary by section); the event price until seats load.
   const priceLabel = event.is_free ? "Free" : formatPrice(minSeatPrice ?? event.price);
   const artwork = event.image_url !== brokenImage ? event.image_url : null;
-  // Scroll to the seats, then put keyboard focus on the seat map's tab stop so the next key press picks seats.
-  const scrollToSeats = () => {
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("seat-selection")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-    window.setTimeout(
-      () => document.querySelector<HTMLElement>('[data-seat][tabindex="0"]')?.focus({ preventScroll: true }),
-      reduce ? 0 : 450,
-    );
-  };
-
   return (
     <div className="pb-28 lg:pb-8">
       <div className="container mx-auto max-w-7xl px-4 pt-4 sm:pt-6">
@@ -299,57 +280,35 @@ export default function EventDetail() {
             Back to events
           </Link>
         </Button>
-        <section
-          aria-labelledby="event-title"
-          className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 text-card-foreground sm:flex-row sm:items-start sm:gap-8 sm:p-8"
-        >
-          <div className="flex min-w-0 flex-1 flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                {event.category && <Badge>{event.category}</Badge>}
-                {event.is_free && (
-                  <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
-                    Free
-                  </Badge>
-                )}
-              </div>
-              <h1 id="event-title" className="font-display text-section mb-4">
-                {event.title}
-              </h1>
-              <ul className="flex flex-col gap-2 text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-6">
-                <li className="flex items-center gap-2">
-                  <Calendar className="h-4 w-4 flex-shrink-0 text-primary" aria-hidden="true" />
-                  <span>{formatDate(event.date)}</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 flex-shrink-0 text-primary" aria-hidden="true" />
-                  <span>{event.location}</span>
-                </li>
-              </ul>
-            </div>
-            <div className="lg:text-right">
-              <p className="font-mono text-data-lg text-primary">{!event.is_free && <span className="font-sans text-sm font-normal text-muted-foreground">from </span>}{priceLabel}</p>
-              {!event.is_free && <p className="text-sm text-muted-foreground">per ticket</p>}
-              <Button type="button" className="mt-4 hidden lg:inline-flex" onClick={scrollToSeats}>
-                Select seats
-              </Button>
-            </div>
-          </div>
-          {artwork && (
-            <img
-              src={imageUrl(artwork, 640)}
-              alt=""
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="aspect-video w-full rounded-xl object-cover sm:w-48 lg:w-64"
-              onError={() => setBrokenImage(artwork)}
-            />
-          )}
-        </section>
+        <EventHeader
+          badges={
+            <>
+              {event.category && <Badge>{event.category}</Badge>}
+              {event.is_free && (
+                <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
+                  Free
+                </Badge>
+              )}
+              {event.is_sample && (
+                <Badge variant="outline" className="text-muted-foreground">
+                  Sample
+                </Badge>
+              )}
+            </>
+          }
+          title={event.title}
+          date={event.date}
+          location={event.location}
+          isFree={event.is_free}
+          priceLabel={priceLabel}
+          artwork={artwork}
+          artworkAlt={[event.title, event.location].filter(Boolean).join(" at ")}
+          onArtworkError={() => artwork && setBrokenImage(artwork)}
+        />
 
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <div className="mb-6">
+          <div ref={revealRef} className="reveal mb-6">
             <h2 className="font-display text-card-title mb-3">About this event</h2>
             <p className="whitespace-pre-line leading-relaxed text-muted-foreground">{event.description}</p>
           </div>
@@ -370,6 +329,7 @@ export default function EventDetail() {
               <RotateCcw className="h-3.5 w-3.5" />
             </Button>
           </div>
+          <div className="seat-stage">
           <div
             className="origin-top transition-transform duration-200 motion-reduce:transition-none"
             style={{ transform: `scale(${zoom})` }}
@@ -387,72 +347,27 @@ export default function EventDetail() {
               }
             />
           </div>
+          </div>
         </div>
         
         <div className="lg:col-span-1">
-          <Card className="sticky top-24 border-border shadow-xl">
-            <CardContent className="p-6">
-              <h3 className="text-xl font-bold mb-4">Booking Summary</h3>
-              {/* Seat prices vary by row, so the event price is a starting price; the total below is
-                  the sum of the seats actually picked (from the seat map). */}
-              <div className="flex justify-between mb-2">
-                <span>{event.is_free ? "Price" : "Tickets from"}</span>
-                <span className="font-mono">{priceLabel}</span>
-              </div>
-              {!event.is_free && (
-                <p className="mb-2 -mt-1 text-xs text-muted-foreground">Price depends on the row you pick.</p>
-              )}
-              <div className="flex justify-between mb-2">
-                <span>Selected seats</span>
-                <span>{selectedSeats.length}</span>
-              </div>
-              {userBookings > 0 && (
-                <div className="flex justify-between mb-2 text-warning">
-                  <span>Already booked</span>
-                  <span>{userBookings} seats</span>
-                </div>
-              )}
-              <Separator className="my-4" />
-              <div className="flex justify-between mb-6 font-bold">
-                <span>Total</span>
-                <span className="font-mono">{event.is_free ? "Free" : formatPrice(totalPrice)}</span>
-              </div>
-              {event.max_seats_per_user > 0 && (
-                <p className="text-xs mb-4 text-muted-foreground">
-                  You can book up to {event.max_seats_per_user} seats for this event.
-                </p>
-              )}
-              <Button
-                className="w-full"
-                size="lg"
-                disabled={selectedSeats.length === 0 || bookingLoading}
-                onClick={handleBookingDebounced}
-              >
-                {bookingLoading ? "Processing..." : event.is_free ? "Reserve Now" : "Book Now"}
-              </Button>
-              {!user && (
-                <p className="text-xs text-center mt-2 text-muted-foreground">
-                  You need to be signed in to book tickets
-                </p>
-              )}
-            </CardContent>
-          </Card>
+          <BookingSummary
+            isFree={event.is_free}
+            priceLabel={priceLabel}
+            selectedCount={selectedSeats.length}
+            alreadyBooked={userBookings}
+            total={totalPrice}
+            maxSeats={event.max_seats_per_user}
+            loading={bookingLoading}
+            onBook={handleBookingDebounced}
+            footnote={!user && "You need to be signed in to book tickets"}
+          />
         </div>
         </div>
       </div>
 
       {/* Sticky mobile CTA */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-glass px-4 py-3 backdrop-blur-xl lg:hidden">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <div className="min-w-0">
-            <p className="font-mono text-data text-primary">{!event.is_free && <span className="font-sans text-sm font-normal text-muted-foreground">from </span>}{priceLabel}</p>
-            {!event.is_free && <p className="text-xs text-muted-foreground">per ticket</p>}
-          </div>
-          <Button type="button" className="h-12 rounded-full px-8 font-semibold" onClick={scrollToSeats}>
-            Select Seats
-          </Button>
-        </div>
-      </div>
+      <MobileBookingBar isFree={event.is_free} priceLabel={priceLabel} />
     </div>
   );
 }

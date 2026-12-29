@@ -8,18 +8,71 @@
       "maxDuration": 30
     }
   },
+  "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!seo).*)",
       "destination": "/api/index.ts"
     },
     {
-      "source": "/assets/(.*)",
-      "destination": "/assets/$1"
+      "source": "/events",
+      "destination": "/events.html"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/demo",
+      "destination": "/demo.html"
+    },
+    {
+      "source": "/events/:id",
+      "destination": "/api/seo?page=event&id=:id"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/seo?page=sitemap"
+    },
+    {
+      "source": "/auth",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/auth/callback",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/profile",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/admin/bookings",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/admin-setup",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/tickets",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/tickets/:id",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/generate-ticket/:id",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/scan",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/validate/:bookingId",
+      "destination": "/app.html"
     }
   ],
   "headers": [
@@ -53,7 +106,7 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/((?!seo).*)",
       "headers": [
         {
           "key": "Cache-Control",

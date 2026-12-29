@@ -4,53 +4,17 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { useAuth } from "@/providers/AuthProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import {
-  AlertCircle,
-  ArrowLeft,
-  Download,
-  FileDown,
-  Loader2,
-  Maximize2,
-  RefreshCw,
-  RotateCw,
-  ScanLine,
-  Smartphone,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { AlertCircle, ArrowLeft, RefreshCw, ScanLine, Smartphone, Sparkles, Users } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import QRCode from "qrcode";
 import { ticketQrUrl } from "@/lib/tickets";
-import { Ticket3D } from "@/components/ticket/Ticket3D";
-import { drawTicket } from "@/components/ticket/drawTicket";
+import { revealRef } from "@/hooks/useReveal";
+import TicketView from "@/components/ticket/TicketView";
 import { isVoid, ticketSettingsOf, toTicketData } from "@/components/ticket/ticketData";
 
 type FetchState = "idle" | "loading" | "success" | "not_found" | "error";
-
-/** Soft stage light behind the ticket; follows the theme. */
-const Stage = () => (
-  <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-    <div
-      className="absolute inset-0"
-      style={{
-        background:
-          "radial-gradient(ellipse 55% 45% at 50% 42%, hsl(var(--primary) / 0.16), transparent 70%), radial-gradient(ellipse 40% 30% at 85% 0%, hsl(var(--primary) / 0.1), transparent 70%)",
-      }}
-    />
-    <div
-      className="absolute inset-0"
-      style={{
-        backgroundImage: "radial-gradient(hsl(var(--foreground) / 0.1) 1px, transparent 1.4px)",
-        backgroundSize: "22px 22px",
-        WebkitMaskImage: "radial-gradient(ellipse 60% 55% at 50% 45%, #000 20%, transparent 75%)",
-        maskImage: "radial-gradient(ellipse 60% 55% at 50% 45%, #000 20%, transparent 75%)",
-      }}
-    />
-  </div>
-);
 
 /**
  * A booking's ticket. Shown automatically after booking (?new=1 plays the
@@ -83,9 +47,6 @@ const TicketGenerator = () => {
   const [course, setCourse] = useState("");
 
   const [qrDataUrl, setQrDataUrl] = useState("");
-  const [flipped, setFlipped] = useState(false);
-  const [qrOpen, setQrOpen] = useState(false);
-  const [exporting, setExporting] = useState<null | "png" | "pdf">(null);
 
   // Prefill from the profile, but never over something already typed (the
   // profile object is replaced whenever the session refreshes).
@@ -163,7 +124,8 @@ const TicketGenerator = () => {
   useEffect(() => {
     // Never show (or download) one booking's QR on another's ticket.
     setQrDataUrl("");
-    if (!booking) return;
+    // A pending booking is not a ticket yet: no QR is made for it at all.
+    if (!booking || booking.status === "pending") return;
     let cancelled = false;
     // The ticket token is the unguessable key the server checks; old booking-id QR codes still validate.
     const validateUrl = ticketQrUrl(booking?.ticket_token ?? bookingId ?? "");
@@ -176,43 +138,6 @@ const TicketGenerator = () => {
       cancelled = true;
     };
   }, [booking, bookingId]);
-
-  // ── Downloads: the ticket's front, drawn on a canvas (see drawTicket) ──────
-  useEffect(() => {
-    if (!exporting || !ticket || !qrDataUrl) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const SCALE = 2.5;
-        const canvas = await drawTicket(ticket, qrDataUrl, SCALE);
-        if (cancelled) return;
-        const name = `seatsync-ticket-${ticket.ref}`;
-        if (exporting === "png") {
-          const link = document.createElement("a");
-          link.href = canvas.toDataURL("image/png");
-          link.download = `${name}.png`;
-          link.click();
-          toast({ title: "Downloaded", description: "Ticket saved as PNG." });
-        } else {
-          // Loaded on demand so the PDF library stays off the ticket page's first load.
-          const { jsPDF } = await import("jspdf");
-          const w = canvas.width / SCALE;
-          const h = canvas.height / SCALE;
-          const pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [w, h] });
-          pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, w, h, undefined, "NONE");
-          pdf.save(`${name}.pdf`);
-          toast({ title: "Downloaded", description: "Ticket saved as PDF." });
-        }
-      } catch {
-        toast({ title: "Download failed", description: "Could not save the ticket. Please try again.", variant: "destructive" });
-      } finally {
-        if (!cancelled) setExporting(null);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [exporting, ticket, qrDataUrl]);
 
   // ── Loading ────────────────────────────────────────────────────────────────
   if (fetchState === "loading" || fetchState === "idle") {
@@ -262,6 +187,45 @@ const TicketGenerator = () => {
     );
   }
 
+  if (ticket.status === "pending") {
+    const when = new Date(ticket.date);
+    return (
+      <div className="container mx-auto max-w-lg px-4 py-12">
+        <Link
+          to="/tickets"
+          className="mb-6 inline-flex items-center gap-2 rounded-full py-2 pr-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          My tickets
+        </Link>
+        <div className="rounded-2xl border-2 border-dashed border-warning/50 bg-card p-6 text-card-foreground">
+          <span className="rounded-full bg-warning/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-warning">Pending</span>
+          <h1 className="mt-3 font-display text-section">Waiting for confirmation</h1>
+          <p className="mt-2 text-muted-foreground">
+            This booking isn't confirmed yet, so there is no entry ticket for it. It will appear here once it is confirmed.
+          </p>
+          <h2 className="mt-6 font-display text-card-title">{ticket.title}</h2>
+          {!Number.isNaN(when.getTime()) && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeStyle: "short" }).format(when)}
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">{ticket.venue}</p>
+          {ticket.seats.length > 0 && (
+            <p className="mt-2 text-sm">
+              Seats <span className="font-mono">{ticket.seats.map((s) => `${s.row}${s.number}`).join(", ")}</span>
+            </p>
+          )}
+          {booking?.event?._id && (
+            <Button asChild variant="outline" size="sm" className="mt-4">
+              <Link to={`/events/${booking.event._id}`}>View event</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   const voided = isVoid(ticket);
   // The organiser decides which details the ticket carries (Admin → event → Ticket).
   const settings = ticketSettingsOf(booking?.event ?? booking?.event_id);
@@ -271,10 +235,11 @@ const TicketGenerator = () => {
 
   return (
     <div className="pb-20">
-      {/* ── Stage ─────────────────────────────────────────────────────────── */}
-      <section aria-labelledby="ticket-title" className="relative isolate -mt-20 overflow-hidden pt-20">
-        <Stage />
-        <div className="container mx-auto max-w-5xl px-4 pb-14 pt-6">
+      <TicketView
+        ticket={ticket}
+        qr={qrDataUrl}
+        reveal={isNew}
+        back={
           <Link
             to="/tickets"
             className="inline-flex items-center gap-2 rounded-full py-2 pr-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -282,68 +247,38 @@ const TicketGenerator = () => {
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             My tickets
           </Link>
-
-          <header className="mx-auto mb-12 mt-4 max-w-2xl text-center">
-            {isNew ? (
-              <>
-                <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-sm font-semibold text-success">
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  Booking confirmed
-                </p>
-                <h1 id="ticket-title" className="font-display text-[clamp(3.25rem,10vw,6rem)] font-extrabold uppercase leading-[0.84] text-foreground">
-                  You're in<span className="text-primary">.</span>
-                </h1>
-                <p className="mx-auto mt-4 max-w-md text-pretty text-muted-foreground md:text-lg">
-                  Your ticket is ready and saved in My Tickets. Show the QR code at the door.
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 id="ticket-title" className="font-display text-[clamp(3rem,8vw,5rem)] font-extrabold uppercase leading-[0.84] text-foreground">
-                  Your ticket
-                </h1>
-                <p className="mt-3 text-pretty text-muted-foreground md:text-lg">
-                  {voided ? "This booking was cancelled, so the ticket is void." : "Show the QR code at the door. Tilt it, flip it, save it."}
-                </p>
-              </>
-            )}
-          </header>
-
-          <div className="mx-auto max-w-[860px]">
-            <Ticket3D t={ticket} qr={qrDataUrl} flipped={flipped} reveal={isNew} onFlip={() => setFlipped((f) => !f)} />
-          </div>
-          <p className="mt-14 text-center text-sm text-muted-foreground">
-            <span className="hidden [@media(hover:hover)]:inline">Move your mouse over it to tilt · drag sideways to flip</span>
-            <span className="[@media(hover:hover)]:hidden">Swipe the ticket sideways to flip it</span>
-          </p>
-
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            {!voided && (
-              <Button size="pill" className="gap-2" onClick={() => setQrOpen(true)} disabled={!qrDataUrl}>
-                <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                Show QR at the door
-              </Button>
-            )}
-            <Button size="pill" variant="outline" className="gap-2" onClick={() => setFlipped((f) => !f)} aria-pressed={flipped}>
-              <RotateCw className="h-4 w-4" aria-hidden="true" />
-              {flipped ? "Show front" : "Flip ticket"}
-            </Button>
-            <Button size="pill" variant="outline" className="gap-2" onClick={() => setExporting("png")} disabled={!qrDataUrl || !!exporting}>
-              {exporting === "png" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Download className="h-4 w-4" aria-hidden="true" />}
-              {exporting === "png" ? "Saving…" : "PNG"}
-            </Button>
-            <Button size="pill" variant="outline" className="gap-2" onClick={() => setExporting("pdf")} disabled={!qrDataUrl || !!exporting}>
-              {exporting === "pdf" ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
-              {exporting === "pdf" ? "Saving…" : "PDF"}
-            </Button>
-          </div>
-        </div>
-      </section>
+        }
+        header={
+          isNew ? (
+            <>
+              <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1 text-sm font-semibold text-success">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                Booking confirmed
+              </p>
+              <h1 id="ticket-title" className="font-display text-[clamp(3.25rem,10vw,6rem)] font-extrabold uppercase leading-[0.84] text-foreground">
+                You're in<span className="text-primary">.</span>
+              </h1>
+              <p className="mx-auto mt-4 max-w-md text-pretty text-muted-foreground md:text-lg">
+                Your ticket is ready and saved in My Tickets. Show the QR code at the door.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 id="ticket-title" className="font-display text-[clamp(3rem,8vw,5rem)] font-extrabold uppercase leading-[0.84] text-foreground">
+                Your ticket
+              </h1>
+              <p className="mt-3 text-pretty text-muted-foreground md:text-lg">
+                {voided ? "This booking was cancelled, so the ticket is void." : "Show the QR code at the door. Tilt it, flip it, save it."}
+              </p>
+            </>
+          )
+        }
+      />
 
       {/* ── Details + door help ───────────────────────────────────────────── */}
       <div className={`container mx-auto grid gap-6 px-4 ${askStudentId || askCourse ? "max-w-5xl md:grid-cols-2" : "max-w-2xl"}`}>
         {(askStudentId || askCourse) && (
-          <section aria-labelledby="personalise-title" className="rounded-3xl border border-border bg-card p-6 text-card-foreground md:p-8">
+          <section ref={revealRef} aria-labelledby="personalise-title" className="reveal rounded-3xl border border-border bg-card p-6 text-card-foreground md:p-8">
             <h2 id="personalise-title" className="font-display text-2xl font-extrabold uppercase">
               Your details
             </h2>
@@ -369,7 +304,7 @@ const TicketGenerator = () => {
           </section>
         )}
 
-        <section aria-labelledby="door-title" className="rounded-3xl border border-border bg-card p-6 text-card-foreground md:p-8">
+        <section ref={revealRef} aria-labelledby="door-title" style={{ "--i": 1 } as React.CSSProperties} className="reveal rounded-3xl border border-border bg-card p-6 text-card-foreground md:p-8">
           <h2 id="door-title" className="font-display text-2xl font-extrabold uppercase">
             At the door
           </h2>
@@ -397,24 +332,6 @@ const TicketGenerator = () => {
           )}
         </section>
       </div>
-
-      {/* ── Big QR for the door: plain white, nothing to slow the scanner ──── */}
-      <Dialog open={qrOpen} onOpenChange={setQrOpen}>
-        <DialogContent className="max-w-sm rounded-3xl border-0 bg-white p-6 text-neutral-900 sm:p-8">
-          <DialogTitle className="font-display text-3xl font-extrabold uppercase leading-none text-neutral-900">{ticket.title}</DialogTitle>
-          <DialogDescription className="text-neutral-600">
-            Seats {seatList || "—"} · No. {ticket.ref}. Turn your screen brightness up for a faster scan.
-          </DialogDescription>
-          {qrDataUrl && (
-            <img
-              src={qrDataUrl}
-              alt="Ticket QR code"
-              className="mx-auto mt-2 aspect-square w-full max-w-[320px]"
-              style={{ imageRendering: "pixelated" }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };

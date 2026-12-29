@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Armchair, CircleCheck, Search, Ticket, type LucideIcon } from "lucide-react";
+import { revealRef } from "@/hooks/useReveal";
 import { BrowseScreen, BookingScreen, SeatsScreen, TicketScreen } from "./landing/StepScreens";
 
 type Step = {
@@ -12,7 +13,7 @@ type Step = {
 const STEPS: Step[] = [
   {
     title: "Find your night",
-    text: "Search by city, date or category. Concerts, matches, theatre and more, all in one place.",
+    text: "Search by city, date or category. Movies, concerts, matches, comedy and more, all in one place.",
     Screen: BrowseScreen,
     chip: { icon: Search, label: "Concerts this weekend", className: "-right-8 -top-5" },
   },
@@ -107,7 +108,7 @@ export function FeaturesSection() {
       />
 
       <div className="container relative mx-auto max-w-7xl px-4">
-        <div className="lp-reveal max-w-3xl">
+        <div ref={revealRef} className="reveal max-w-3xl">
           <h2
             id="how-title"
             className="font-display text-[clamp(3.25rem,8vw,6.5rem)] font-extrabold uppercase leading-[0.84]"
@@ -121,8 +122,10 @@ export function FeaturesSection() {
           </p>
         </div>
 
-        <div className="mt-14 grid lg:mt-16 lg:grid-cols-12 lg:gap-12">
-          <ol className="lg:col-span-6">
+        <div className="step-scene mt-14 grid lg:mt-16 lg:grid-cols-12 lg:gap-12">
+          <div className="relative lg:col-span-6">
+          <span aria-hidden="true" className="step-progress absolute -left-2.5 bottom-0 top-0 w-0.5 rounded-full bg-[hsl(var(--lp-glow))] lg:-left-6" />
+          <ol>
             {STEPS.map(({ title, text, Screen }, i) => (
               <li
                 key={title}
@@ -132,7 +135,7 @@ export function FeaturesSection() {
                 className="lp-step-item flex flex-col gap-8 border-t border-[hsl(var(--lp-ink-line))] py-12 lg:min-h-[64vh] lg:justify-center lg:border-0 lg:py-0"
               >
                 <div className="flex items-start gap-5 md:gap-7">
-                  <span className="lp-step-num shrink-0 font-display text-7xl font-extrabold leading-[0.8] md:text-8xl">
+                  <span aria-hidden="true" data-num={String(i + 1).padStart(2, "0")} className="lp-step-num relative shrink-0 font-display text-7xl font-extrabold leading-[0.8] md:text-8xl">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <div>
@@ -141,7 +144,7 @@ export function FeaturesSection() {
                   </div>
                 </div>
                 {/* Phones and tablets: each step carries its own screen. */}
-                <div aria-hidden="true" className="mx-auto w-full max-w-[340px] lg:hidden">
+                <div aria-hidden="true" className="lp-phone mx-auto w-full max-w-[340px] lg:hidden">
                   <DeviceFrame>
                     <div className="absolute inset-0 p-5">
                       <Screen />
@@ -151,6 +154,7 @@ export function FeaturesSection() {
               </li>
             ))}
           </ol>
+          </div>
 
           <div aria-hidden="true" className="hidden lg:col-span-6 lg:block">
             <div className="sticky top-[calc(50vh-15.5rem)] py-4">

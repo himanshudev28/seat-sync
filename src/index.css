@@ -41,6 +41,7 @@
     --accent: 6 86% 97%;          /* light coral tint */
     --accent-foreground: 4 61% 40%;
 
+    --data: 217 56% 42%;           /* chart series: steel blue, not red */
     --destructive: 0 72% 48%;      /* 5.2:1 under white (was 3.8) */
     --destructive-foreground: 0 0% 100%;
     --success: 160 84% 26%;        /* #0B7A55, 5.3:1 on white */
@@ -117,6 +118,7 @@
 
     /* Same pattern as coral: a light red that works as TEXT on dark surfaces (6.0:1 on card) and as a fill
        with ink text (6.7:1). The old 0 72% 50% red was only 3.4:1 as text ("Danger zone" on the profile). */
+    --data: 217 60% 60%;
     --destructive: 0 91% 71%;        /* #F87171 */
     --destructive-foreground: 20 12% 8%;
     --success: 158 64% 52%;          /* #34D399 */
@@ -701,4 +703,187 @@
 /* ── Dark mode image visibility boost ───────────────────────────────────── */
 .dark img:not([data-no-filter]) {
   filter: brightness(1.05);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   SCROLL MOTION
+   Content is visible by default. Everything below is scroll-linked CSS,
+   transform and opacity only, and only without a reduced-motion request.
+   Put .reveal on a wrapper, not on something with its own hover transform.
+   --i staggers siblings. Inside a horizontal scroller, put .reveal-group on
+   a parent outside the scroller. Ancestors need overflow: clip, not hidden.
+══════════════════════════════════════════════════════════════════════ */
+.scroll-progress,
+.step-progress {
+  display: none;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* Done by the time the element's top is at most 30% up the screen. */
+    .reveal {
+      animation: reveal-rise linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover calc(18vh + var(--i, 0) * 4vh);
+    }
+    .reveal-group {
+      view-timeline: --reveal-group block;
+    }
+    .reveal-group .reveal {
+      animation-timeline: --reveal-group;
+    }
+
+    /* How it works: a coral line that follows the reading position. */
+    .step-scene {
+      view-timeline: --steps block;
+    }
+
+    /* Cards arrive with a little depth. */
+    .reveal.reveal-deep {
+      animation-name: reveal-deep;
+    }
+
+    /* Headlines rise line by line out of their own mask: .mask > span. */
+    .mask {
+      display: block;
+      view-timeline: --mask block;
+      clip-path: inset(-0.12em -1em -0.02em);
+    }
+    .mask > * {
+      display: block;
+      animation: mask-rise linear both;
+      animation-timeline: --mask;
+      animation-range: cover 0% cover calc(22vh + var(--i, 0) * 5vh);
+    }
+
+    /* The picture drifts inside its frame. */
+    .parallax {
+      view-timeline: --parallax block;
+    }
+    .parallax-img {
+      animation: parallax linear both;
+      animation-timeline: --parallax;
+      animation-range: cover;
+      --shift: 2.5%;
+      --zoom: 1.07;
+    }
+
+    /* Event artwork: moves in close as the page leaves it. Identity at the top of the page. */
+    .hero-art {
+      view-timeline: --art block;
+    }
+    .hero-art img {
+      animation: art-leave linear both;
+      animation-timeline: --art;
+      animation-range: exit 0% exit 100%;
+    }
+
+    /* The screen draws itself from the middle as the seat map arrives. Seats never move. */
+    .seat-stage {
+      view-timeline: --seats block;
+    }
+    .seat-stage svg[viewBox="0 0 600 20"] {
+      animation: screen-draw linear both;
+      animation-timeline: --seats;
+      animation-range: cover 12vh cover 42vh;
+    }
+
+    .page-head {
+      view-timeline: --head block;
+    }
+    .page-head > * {
+      transform-origin: 0 100%;
+      animation: head-leave linear both;
+      animation-timeline: --head;
+      animation-range: exit -40% exit 100%;
+    }
+    .step-progress {
+      display: block;
+      transform-origin: 50% 0;
+      animation: step-fill linear both;
+      animation-timeline: --steps;
+      animation-range: cover 50vh cover calc(100% - 50vh);
+    }
+
+    .scroll-progress {
+      display: block;
+      transform-origin: 0 50%;
+      animation: page-fill linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    @media (min-width: 768px) {
+      .parallax-img {
+        --shift: 4%;
+        --zoom: 1.11;
+      }
+      .parallax-deep .parallax-img {
+        --shift: 6%;
+        --zoom: 1.16;
+      }
+    }
+  }
+
+  /* Fallback (hooks/useReveal): only elements the script marked are ever hidden. */
+  .reveal[data-reveal="wait"] {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  .reveal[data-reveal="in"] {
+    transition:
+      opacity 0.4s ease-out,
+      transform 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+    transition-delay: calc(var(--i, 0) * 60ms);
+  }
+}
+
+@keyframes reveal-rise {
+  from { opacity: 0; transform: translateY(32px); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes reveal-deep {
+  from { opacity: 0; transform: perspective(900px) translateY(56px) rotateX(12deg) scale(0.94); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes mask-rise {
+  from { transform: translateY(110%); }
+  to { transform: none; }
+}
+/* translate and scale, not transform: hover zoom on the same picture keeps working. */
+@keyframes parallax {
+  from { translate: 0 calc(var(--shift) * -1); scale: var(--zoom); }
+  to { translate: 0 var(--shift); scale: var(--zoom); }
+}
+@keyframes art-leave {
+  to { translate: 0 8%; scale: 1.16; }
+}
+@keyframes screen-draw {
+  from { clip-path: inset(-12px 50% -12px 50%); opacity: 0.2; }
+  to { clip-path: inset(-12px 0% -12px 0%); opacity: 1; }
+}
+@keyframes head-leave {
+  to { transform: scale(0.94); opacity: 0.35; }
+}
+@keyframes step-fill {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes page-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Admin tables: a card per row on phones, so nothing scrolls sideways or gets cut off. */
+.rtable td { padding: 0.75rem; vertical-align: middle; }
+.rtable tbody tr { border-top: 1px solid hsl(var(--border)); }
+@media (max-width: 767px) {
+  .rtable, .rtable tbody, .rtable tr, .rtable td { display: block; }
+  .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .rtable tbody tr { border: 1px solid hsl(var(--border)); border-radius: 0.75rem; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
+  .rtable td { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.375rem 0; text-align: right; }
+  .rtable td::before { content: attr(data-label); flex: none; text-align: left; font-size: 0.75rem; color: hsl(var(--muted-foreground)); }
 }

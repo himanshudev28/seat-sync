@@ -19,6 +19,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/use-toast";
 import TicketDetails from "@/components/TicketDetails";
+import { revealRef } from "@/hooks/useReveal";
+import { compareRows } from "@/lib/utils";
 import { Tickets, Calendar, Share2, XCircle, AlertCircle, RefreshCw, ExternalLink } from "lucide-react";
 
 type Booking = {
@@ -69,6 +71,30 @@ function addToCalendar(booking: Booking) {
   a.download = `${booking.event.title.replace(/\s+/g, "_")}.ics`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Not a ticket yet: no QR, no stub, no link to the ticket page. */
+function PendingBooking({ booking }: { booking: Booking }) {
+  const { event } = booking;
+  const when = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeStyle: "short" }).format(new Date(event.date));
+  const seats = [...booking.seats].sort((a, b) => compareRows(a.row, b.row) || a.number - b.number);
+  return (
+    <article className="rounded-2xl border-2 border-dashed border-warning/50 bg-card p-5 text-card-foreground">
+      <span className="rounded-full bg-warning/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-warning">Pending</span>
+      <h3 className="mt-2 font-display text-card-title">{event.title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{when}</p>
+      <p className="text-sm text-muted-foreground">{event.location}</p>
+      {seats.length > 0 && (
+        <p className="mt-2 text-sm">Seats <span className="font-mono">{seats.map((s) => `${s.row}${s.number}`).join(", ")}</span></p>
+      )}
+      <p className="mt-3 text-sm font-medium">Not confirmed yet, so it can't be used for entry.</p>
+      <Button asChild size="sm" variant="outline" className="mt-3">
+        <Link to={`/events/${booking.event_id}`} aria-label={`View event: ${event.title}`}>
+          <ExternalLink className="h-3.5 w-3.5 mr-1" aria-hidden="true" /> View event
+        </Link>
+      </Button>
+    </article>
+  );
 }
 
 export default function MyTickets() {
@@ -147,8 +173,8 @@ export default function MyTickets() {
         headers: { "Content-Type": "application/json",  },
         body: JSON.stringify({ bookingId }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to cancel");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) throw new Error(data?.error || "Failed to cancel");
       toast({ title: "Cancelled", description: "Your booking has been cancelled." });
       fetchBookings();
       // Cached event pages (seat map, per-user seat count) are stale now that seats were freed.
@@ -176,14 +202,13 @@ export default function MyTickets() {
   }
 
   const now = new Date();
-  // Only confirmed bookings are active tickets; cancelled / refunded ones go to "Past".
+  // Only confirmed bookings are active tickets; cancelled / refunded ones go to "Past". A pending
+  // one for a future event is listed under Upcoming, but not as a ticket.
   const isActive = (b: Booking) => b.status === "confirmed";
-  const upcoming = bookings.filter(
-    (b) => isActive(b) && b.event.date && new Date(b.event.date) >= now
-  );
-  const past = bookings.filter(
-    (b) => !isActive(b) || !b.event.date || new Date(b.event.date) < now
-  );
+  const ahead = (b: Booking) => Boolean(b.event.date) && new Date(b.event.date) >= now;
+  const isUpcoming = (b: Booking) => (isActive(b) || b.status === "pending") && ahead(b);
+  const upcoming = bookings.filter(isUpcoming);
+  const past = bookings.filter((b) => !isUpcoming(b));
 
   return (
     <div className="container mx-auto py-8 px-4 animate-fade-in-up motion-reduce:animate-none">
@@ -194,7 +219,8 @@ export default function MyTickets() {
               My <span className="text-primary">tickets</span>
             </h1>
             <p className="mt-3 text-muted-foreground">
-              {bookings.length} booking{bookings.length !== 1 ? "s" : ""} · tap a ticket to open its QR code
+              {loading ? "Loading your tickets…" : loadError ? "Your tickets could not be loaded." :
+                `${bookings.length} booking${bookings.length !== 1 ? "s" : ""} · tap a ticket to open its QR code`}
             </p>
           </div>
           <Button size="pill" onClick={() => navigate("/events")}>Browse events</Button>
@@ -247,7 +273,9 @@ export default function MyTickets() {
                   <h2 className="text-label text-success">Upcoming · {upcoming.length}</h2>
                 </div>
                 <div className="space-y-7">
-                  {upcoming.map((booking) => (
+                  {upcoming.map((booking) => !isActive(booking) ? (
+                    <PendingBooking key={booking.id} booking={booking} />
+                  ) : (
                     <TicketDetails
                       key={booking.id}
                       booking={booking}
@@ -299,7 +327,7 @@ export default function MyTickets() {
               </div>
             )}
             {past.length > 0 && (
-              <div>
+              <div ref={revealRef} className="reveal">
                 <div className="flex items-center gap-2 mb-5">
                   <span className="h-2.5 w-2.5 rounded-full bg-muted-foreground" />
                   <h2 className="text-label text-muted-foreground">Past · {past.length}</h2>

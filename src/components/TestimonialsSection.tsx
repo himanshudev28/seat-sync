@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+import { revealRef } from "@/hooks/useReveal";
+
 const TESTIMONIALS = [
   {
     quote: "SeatSync made booking concert tickets so much easier. I could see exactly which seats were available in real-time!",
@@ -50,28 +53,37 @@ export function TestimonialsSection() {
   const [featured, ...rest] = TESTIMONIALS;
 
   return (
-    <section aria-labelledby="voices-title" className="relative overflow-hidden py-24 md:py-32">
+    <section aria-labelledby="voices-title" className="relative overflow-clip py-24 md:py-32">
       <div className="container mx-auto max-w-7xl px-4">
         <h2
           id="voices-title"
-          className="lp-reveal font-display text-[clamp(3rem,7vw,5.5rem)] font-extrabold uppercase leading-[0.84] text-foreground"
+          className="font-display text-[clamp(3rem,7vw,5.5rem)] font-extrabold uppercase leading-[0.84] text-foreground"
         >
-          Word from
-          <br />
-          the <span className="text-primary">front row</span>
+          <span className="mask">
+            <span>Word from</span>
+          </span>{" "}
+          <span className="mask" style={{ "--i": 1 } as React.CSSProperties}>
+            <span>
+              the <span className="text-primary">front row</span>
+            </span>
+          </span>
         </h2>
 
         <div className="mt-14 grid gap-14 lg:mt-20 lg:grid-cols-12 lg:gap-20">
-          <figure className="lp-reveal relative lg:col-span-7">
+          <figure className="relative lg:col-span-7">
             <span
               aria-hidden="true"
               className="block h-14 select-none font-display text-[9rem] font-extrabold leading-[0.9] text-primary"
             >
               &ldquo;
             </span>
-            <blockquote className="mt-4">
+            <blockquote className="lp-words mt-4">
               <p className="font-display text-[clamp(2rem,3.8vw,3.25rem)] font-bold leading-[1.02] text-foreground text-balance">
-                {featured.quote}
+                {featured.quote.split(" ").map((word, i) => (
+                  <Fragment key={i}>
+                    <span style={{ "--w": i } as React.CSSProperties}>{word}</span>{" "}
+                  </Fragment>
+                ))}
               </p>
             </blockquote>
             <div className="mt-10">
@@ -79,9 +91,9 @@ export function TestimonialsSection() {
             </div>
           </figure>
 
-          <div className="flex flex-col divide-y divide-border lg:col-span-5">
-            {rest.map((t) => (
-              <figure key={t.author} className="lp-reveal flex flex-col gap-5 py-9 first:pt-0 last:pb-0">
+          <div className="lp-offset flex flex-col divide-y divide-border lg:col-span-5">
+            {rest.map((t, i) => (
+              <figure ref={revealRef} key={t.author} className="reveal flex flex-col gap-5 py-9 first:pt-0 last:pb-0" style={{ "--i": i + 1 } as React.CSSProperties}>
                 <Stars />
                 <blockquote>
                   <p className="text-pretty text-lg leading-relaxed text-foreground/85">{t.quote}</p>

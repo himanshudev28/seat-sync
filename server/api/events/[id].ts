@@ -34,7 +34,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? 'public, s-maxage=30, stale-while-revalidate=60'
           : 'private, no-store'
       );
-      return res.status(200).json({ ...raw, id: String(raw._id) });
+      // Both hold user ids: for admins only.
+      const { banned_users, created_by, ...shown } = raw as typeof raw & { banned_users?: string[]; created_by?: string };
+      return res.status(200).json({ ...(isAdmin ? raw : shown), id: String(raw._id) });
     }
 
     // PUT /api/events/:id  update event (admin only), whitelisted fields

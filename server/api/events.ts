@@ -115,12 +115,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // The home page rail scrolls, so it can carry more than a 4-up grid could.
       const limit = spotlight === 'true' ? 2 : featured === 'true' ? 12 : 500;
 
+      // Both hold user ids: only an admin's own (never publicly cached) response carries them.
+      const userIds = { banned_users: 0, created_by: 0 } as const;
+      const hidden = isAdmin ? {} : userIds;
+
       // Curated lists prefer the events an admin flagged, but fall back to the
       // next upcoming ones so the home page is never empty on a fresh install
       // or before anyone has curated anything.
       if (isCurated) {
         const flag = spotlight === 'true' ? 'is_spotlight' : 'is_featured';
-        const curated = await Event.find({ ...filter, [flag]: true })
+        // Cached publicly whoever asks, so they are dropped even for an admin.
+        const curated = await Event.find({ ...filter, [flag]: true }, userIds)
           .sort({ date: 1 })
           .limit(limit)
           .lean();
@@ -130,7 +135,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      const rawEvents = await Event.find(filter).sort({ date: 1 }).limit(limit).lean();
+      const rawEvents = await Event.find(filter, hidden).sort({ date: 1 }).limit(limit).lean();
       // The admin dashboard re-fetches right after generating seats and must
       // never be served the 60s-old browser copy — the HTTP cache keys on the
       // URL alone, so the Authorization header wouldn't bypass it.

@@ -10,6 +10,9 @@ import { formatPrice } from "@/lib/utils";
 import { imageUrl, imageSrcSet } from "@/lib/img";
 import { Tilt } from "./landing/Tilt";
 import { useCategories } from "./landing/categories";
+import { revealRef } from "@/hooks/useReveal";
+import { yearSuffix } from "./event/dateLabel";
+import { SampleBadge } from "./event/SampleBadge";
 
 type ApiEvent = {
   _id?: string;
@@ -25,6 +28,7 @@ type ApiEvent = {
   total_seats?: number;
   sold_seats?: number;
   category?: string;
+  is_sample?: boolean;
 };
 
 const normalize = (e: ApiEvent): Event => ({
@@ -42,6 +46,7 @@ const normalize = (e: ApiEvent): Event => ({
       ? e.total_seats - e.sold_seats
       : 0,
   category: e.category ?? "",
+  isSample: e.is_sample,
 });
 
 async function fetchFeatured(): Promise<Event[]> {
@@ -94,9 +99,14 @@ const SectionHeader = () => (
       id="on-sale-title"
       className="font-display text-[clamp(3.25rem,8vw,6rem)] font-extrabold uppercase leading-[0.84] text-foreground lg:col-span-5"
     >
-      On sale <span className="text-primary">now</span>
+      <span className="mask">
+        <span>On sale</span>
+      </span>{" "}
+      <span className="mask" style={{ "--i": 1 } as React.CSSProperties}>
+        <span className="text-primary">now</span>
+      </span>
     </h2>
-    <div className="flex flex-col gap-5 lg:col-span-7 lg:items-end lg:text-right">
+    <div ref={revealRef} className="reveal flex flex-col gap-5 lg:col-span-7 lg:items-end lg:text-right">
       <p className="max-w-sm text-pretty text-muted-foreground md:text-lg">
         Seats are live. Pick yours before someone else does.
       </p>
@@ -137,7 +147,7 @@ function SeatStrip({ available, total }: { available: number; total: number }) {
 
 function Headliner({ event }: { event: Event }) {
   const [brokenImage, setBrokenImage] = useState<string>();
-  const { id, title, description, date, time, location, price, imageUrl: src, totalSeats, availableSeats, category } = event;
+  const { id, title, description, date, time, location, price, imageUrl: src, totalSeats, availableSeats, category, isSample } = event;
   const img = src !== brokenImage ? src : null;
   const when = new Date(date);
   const hasSeats = totalSeats > 0;
@@ -158,7 +168,7 @@ function Headliner({ event }: { event: Event }) {
         </div>
       )}
 
-      <Link to={`/events/${id}`} tabIndex={-1} aria-hidden="true" className="block lg:col-span-5">
+      <Link to={`/events/${id}`} tabIndex={-1} aria-hidden="true" className="parallax parallax-deep block lg:col-span-5">
         <Tilt max={7} className="rounded-[1.75rem]">
           <div className="relative aspect-[4/5] overflow-hidden rounded-[1.75rem] border border-border/60 bg-accent shadow-[0_50px_90px_-40px_rgb(0_0_0/0.55)]">
             <EventPoster title={title} category={category} featured />
@@ -173,13 +183,16 @@ function Headliner({ event }: { event: Event }) {
                 loading="lazy"
                 decoding="async"
                 onError={() => setBrokenImage(img)}
-                className="absolute inset-0 h-full w-full object-cover"
+                className="parallax-img absolute inset-0 h-full w-full object-cover"
               />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
             <div className="absolute left-5 top-5 rounded-2xl bg-background/90 px-4 py-2.5 text-center shadow-lg backdrop-blur-md">
               <div className="font-display text-4xl font-extrabold leading-none text-foreground">{dayNum.format(when)}</div>
-              <div className="mt-0.5 text-xs font-bold uppercase tracking-wider text-primary">{monthShort.format(when)}</div>
+              <div className="mt-0.5 text-xs font-bold uppercase tracking-wider text-primary">
+                {monthShort.format(when)}
+                {yearSuffix(when)}
+              </div>
             </div>
           </div>
         </Tilt>
@@ -189,6 +202,7 @@ function Headliner({ event }: { event: Event }) {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="rounded-full bg-primary px-3 py-1 font-semibold text-primary-foreground">Headliner</span>
           {category && <span className="font-semibold uppercase tracking-wider text-muted-foreground">{category}</span>}
+          {isSample && <SampleBadge />}
         </div>
 
         <h3
@@ -286,8 +300,8 @@ function MoreRail({ events }: { events: Event[] }) {
   const { railRef, measure, scrollByPage, atStart, atEnd, scrollable } = useRail(events.length);
 
   return (
-    <div className="mt-20 md:mt-28">
-      <div className="mb-6 flex items-end justify-between gap-4">
+    <div className="reveal-group mt-20 md:mt-28">
+      <div ref={revealRef} className="reveal mb-6 flex items-end justify-between gap-4">
         <h3 className="font-display text-3xl font-extrabold uppercase text-foreground md:text-4xl">More on sale</h3>
         {scrollable && (
           <div className="hidden items-center gap-2 md:flex">
@@ -346,7 +360,7 @@ export function FeaturedEvents() {
   });
 
   return (
-    <section aria-labelledby="on-sale-title" className="relative overflow-hidden py-16 md:py-24">
+    <section aria-labelledby="on-sale-title" className="relative overflow-clip py-16 md:py-24">
       <div className="container mx-auto max-w-7xl px-4">
         <SectionHeader />
 

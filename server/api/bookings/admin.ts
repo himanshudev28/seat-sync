@@ -6,6 +6,7 @@ import { setCorsHeaders } from '../_utils/cors.js';
 import { requireAdmin } from '../_utils/auth.js';
 import { clampInt, objectId } from '../_utils/validate.js';
 import { handleApiError } from '../_utils/http.js';
+import { bookingSearchFilter } from './_search.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   setCorsHeaders(res, req);
@@ -19,6 +20,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { eventId, page = '1', limit = '50' } = req.query;
     const filter: Record<string, unknown> = {};
     if (eventId) filter.event_id = objectId(eventId);
+
+    const matching = await bookingSearchFilter(req.query.q);
+    if (matching) Object.assign(filter, matching);
 
     const pageNum = clampInt(page, 1, 1, 100_000);
     const limitNum = clampInt(limit, 50, 1, 500);

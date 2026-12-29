@@ -155,7 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
 
         if (failure) throw failure;
-        const populated = await Booking.findById(bookingId).populate('event_id').lean();
+        const populated = await Booking.findById(bookingId).populate('event_id', '-banned_users -created_by').lean();
         return res.status(201).json(populated);
       } catch (e) {
         // A duplicate seat link means someone else booked it first.

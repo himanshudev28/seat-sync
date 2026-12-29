@@ -116,6 +116,8 @@ export default function Header() {
 
   return (
     <>
+      {/* How far down the page you are (CSS scroll timeline; see index.css). */}
+      <div aria-hidden="true" className="scroll-progress pointer-events-none fixed inset-x-0 top-0 z-[60] h-0.5 bg-primary" />
       <header
         className={`fixed top-0 left-0 right-0 z-50 flex justify-center transition-all duration-300 ${
           scrolled ? "pt-2" : "pt-4"

@@ -1,7 +1,7 @@
 import { useCategories } from "./categories";
 
 /** Used until the real categories load, or if there are too few to fill a tape. */
-const FALLBACK = ["Concerts", "Match day", "Theatre", "Comedy", "Festivals", "Conferences"];
+const FALLBACK = ["Movies", "Concerts", "Match day", "Theatre", "Comedy", "Festivals", "Conferences"];
 
 const Spark = () => (
   <svg viewBox="0 0 24 24" className="h-[0.55em] w-[0.55em] shrink-0" fill="currentColor" aria-hidden="true">
@@ -21,7 +21,7 @@ export function CategoryTape() {
 
   return (
     // Vertical padding leaves room for the tilted tape's raised ends.
-    <div aria-hidden="true" className="relative z-20 -mt-16 overflow-hidden py-10 md:-mt-24">
+    <div aria-hidden="true" className="lp-tape-scene relative z-20 -mt-16 overflow-clip py-10 md:-mt-24">
       <div className="lp-tape bg-primary py-3 text-primary-foreground shadow-[0_18px_40px_-18px_hsl(var(--primary)/0.6)] md:py-4">
         <div className="lp-marquee">
           {[0, 1].map((copy) => (
