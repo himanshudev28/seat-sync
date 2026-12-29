@@ -1,16 +1,24 @@
+<div align="center">
+
 # 🎟️ SeatSync
 
-A modern SaaS platform for event ticketing, seat reservations, and event management. SeatSync provides a seamless booking experience through an interactive seat selection system, secure authentication, real-time ticket generation, and a powerful admin dashboard.
+**Full-stack event ticketing with interactive seat selection, QR-code tickets, and an admin dashboard.**
 
-## 🌐 Live Demo
+[![Live Demo](https://img.shields.io/badge/Live_Demo-seat--sync--five.vercel.app-6366F1?style=for-the-badge&logo=vercel&logoColor=white)](https://seat-sync-five.vercel.app/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 
-https://seat-sync-five.vercel.app/
+[Live Demo](https://seat-sync-five.vercel.app/) · [Try `/demo`](https://seat-sync-five.vercel.app/demo) · [Screenshots](#screenshots) · [Features](#features) · [Architecture](#architecture) · [Getting Started](#getting-started)
 
-**Try SeatSync:** the `/demo` route is a public, date-free walkthrough. It reuses the real seat grid with sample seats, updates the total as you select, and lets you simulate and reset a booking. It never calls the live inventory or booking APIs and needs no account. In local development, open `http://localhost:8080/demo` after running `npm run dev`.
+</div>
+
+> **Try it instantly:** the [`/demo`](https://seat-sync-five.vercel.app/demo) route is a public walkthrough that reuses the real seat grid with sample seats, updates the total live, and lets you simulate and reset a booking — no account required and zero calls to live inventory APIs.
 
 ---
 
-## 📸 Screenshots
+## Screenshots
 
 > Captured from the live deployment at [seat-sync-five.vercel.app](https://seat-sync-five.vercel.app/).
 
@@ -41,15 +49,9 @@ Email and password, Google OAuth, or GitHub — with the product's own seat map 
 
 ---
 
-## 📖 Overview
-
-SeatSync is designed to simplify event management and ticket booking for organizers and attendees. The platform offers an intuitive interface for selecting seats, purchasing tickets, and managing events while ensuring scalability, security, and high performance.
-
-Whether it's concerts, conferences, seminars, sports events, or theater shows, SeatSync delivers a smooth and reliable ticket booking experience.
-
 ---
 
-## ✨ Features
+## Features
 
 ### 🎫 User Features
 
@@ -80,7 +82,21 @@ Whether it's concerts, conferences, seminars, sports events, or theater shows, S
 
 ---
 
-## 🛠️ Tech Stack
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["User / Admin Browser"] --> FE["React + TypeScript SPA"]
+    FE --> API["Node.js / Vercel API Functions"]
+    API --> AUTH["JWT & Google OAuth"]
+    API --> DB["MongoDB (Events, Seats, Bookings)"]
+    API --> QR["QR-Code Ticket Generator"]
+```
+
+<details>
+<summary><b>Tech stack breakdown</b></summary>
 
 ### Frontend
 
@@ -112,29 +128,10 @@ Whether it's concerts, conferences, seminars, sports events, or theater shows, S
 
 ---
 
-## 🏗️ System Architecture
+</details>
 
-```bash
-src/
-├── components/
-├── pages/
-├── hooks/
-├── context/
-├── services/
-├── utils/
-├── assets/
-└── App.tsx
-
-api/
-├── auth/
-├── events/
-├── tickets/
-└── users/
-```
-
----
-
-## 🚀 Getting Started
+<details>
+<summary><b>Getting started & environment setup</b></summary>
 
 ### Clone the Repository
 
@@ -207,8 +204,12 @@ npm run build
 
 ---
 
-## 🔒 Security Features
+</details>
 
+<details>
+<summary><b>Security features, highlights & roadmap</b></summary>
+
+### Security Features
 * JWT-based authentication
 * Secure Google OAuth integration
 * Protected API routes
@@ -217,8 +218,7 @@ npm run build
 
 ---
 
-## 🎯 Key Highlights
-
+### Key Highlights
 * SaaS-based ticketing platform
 * Interactive seat reservation system
 * Real-time event booking workflow
@@ -228,8 +228,7 @@ npm run build
 
 ---
 
-## 🔮 Future Enhancements
-
+### Future Enhancements
 * Online payment gateway integration
 * QR code-based ticket verification
 * Email notifications
@@ -240,24 +239,12 @@ npm run build
 
 ---
 
-## 👨‍💻 Author
-
-**Himanshu Singh**
-
-* GitHub: https://github.com/himanshudev28
-* Portfolio: Add Portfolio Link
-* LinkedIn: Add LinkedIn Profile
+</details>
 
 ---
 
-## ⭐ Support
+<div align="center">
 
-If you found this project helpful, consider giving it a star on GitHub.
+Built by **[Himanshu Singh](https://github.com/himanshudev28)** · [Live Demo](https://seat-sync-five.vercel.app/)
 
-⭐ Star this repository to support the project.
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License.
+</div>
